@@ -46,8 +46,8 @@ function changes(before: EpicState, now: EpicState, oldChecks: Map<string, strin
     const why = a && b && a.state === b.state ? ` (${a.headSha !== b.headSha ? "new head" : b.gate})` : "";
     return [`${ref(u)} ${a?.state ?? "absent"} -> ${b?.state ?? "absent"}${why}`];
   });
-  // A pull request open on both polls whose checks moved; one that just opened already has its state line.
-  const checks = [...newChecks].flatMap(([u, r]) => (oldChecks.has(u) && oldChecks.get(u) !== r ? [`${ref(u)} checks ${oldChecks.get(u)} -> ${r}`] : []));
+  // A pull request open on both polls whose checks settled (moved to a result other than pending); one that just opened already has its state line.
+  const checks = [...newChecks].flatMap(([u, r]) => (oldChecks.has(u) && r !== "pending" && oldChecks.get(u) !== r ? [`${ref(u)} checks ${oldChecks.get(u)} -> ${r}`] : []));
   return [...tickets, ...fixes, ...checks];
 }
 

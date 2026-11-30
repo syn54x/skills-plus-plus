@@ -60,7 +60,7 @@ const fixes = (state?: string, head = "b".repeat(40), verdict = false) => {
 // `snapshots` and `pullRequests` are served one per poll, the last repeating. No claude answer is stubbed: spp wait
 // reads no session list, and the claude stub logs any call it gets as a write.
 // `checks` maps a pull request number to its answers per poll; any open pull request it leaves out reads `pass`.
-const run = (bucket: string) => ({ stdout: [{ name: "ci", bucket }] });
+const run = (bucket: string) => ({ stdout: bucket === "none" ? [] : [{ name: "ci", bucket }] });
 function scratch(snapshots: unknown[], pullRequests: unknown[] = [fixes()], checks: Record<number, string[]> = {}): string {
   const dir = mkdtempSync(join(tmpdir(), "spp-wait-"));
   const answers = Object.fromEntries([40, 77].map((n) => [`pr checks https://github.com/acme/app/pull/${n} --json name,bucket`, (checks[n] ?? ["pass"]).map(run)]));
@@ -137,6 +137,16 @@ describe("edge cases", () => {
     assert.equal(r.code, 0, r.stderr);
     assert.equal(r.stdout, "heartbeat: nothing changed in 0s\n");
   });
+
+  for (const from of ["none", "pass"]) {
+    test(`checks going from ${from} to pending do not wake the wait, which ends on the heartbeat`, async () => {
+      const dir = scratch([snapshot(true)], [fixes()], { 40: [from, "pending"] });
+      writeFileSync(join(dir, "args"), "197\n--interval\n0\n--timeout\n0\n");
+      const r = await runCase("wait", dir);
+      assert.equal(r.code, 0, r.stderr);
+      assert.equal(r.stdout, "heartbeat: nothing changed in 0s\n");
+    });
+  }
 
   // #408: a claimed ticket with no pull request is no stopped worker to wait reports; spp next --resume asks about it.
   test("a claimed ticket with no pull request and nothing changing exits on the heartbeat, never with a t-<N> done line", async () => {
