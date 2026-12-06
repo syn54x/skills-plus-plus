@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { readTrailer } from "../src/markers.ts";
+import { assumptionsRequired, pinFields } from "../src/pin.ts";
 import { lintPr, parseTicket } from "../src/ticket.ts";
 import { assertCase, runCase } from "./harness.ts";
 
@@ -530,5 +531,14 @@ describe("spp lint pr", () => {
     const r = await runCase("lint", prCase(["pr", "40"], { "pr view 40 --json body,headRefOid": { code: 1, stderr: "no pull requests found" } }));
     assert.equal(r.code, 1);
     assert.match(r.stderr, /no pull requests found/);
+  });
+});
+
+describe("assumptionsRequired", () => {
+  test("only a trailer whose pin was written by pinFields requires the Assumptions section", () => {
+    assert.equal(assumptionsRequired(pinFields("```bash\ntrue\n```", { skill: "harden" })), true);
+    assert.equal(assumptionsRequired({ verifyPin: "abc" }), false);
+    assert.equal(assumptionsRequired({ assumptions: "true" }), false);
+    assert.equal(assumptionsRequired(null), false);
   });
 });
