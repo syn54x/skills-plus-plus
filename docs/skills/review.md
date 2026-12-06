@@ -22,8 +22,10 @@ A pull request can do exactly what was asked and still be code nobody should kee
 
 | Verdict | Judged against | Typical finding |
 | --- | --- | --- |
-| Spec | The Sub-issue's or One-off's acceptance criteria, Test scenarios, Files owned and Interfaces, and the Epic's decisions when there is an Epic | A scenario with no test; a function renamed from what a sibling Sub-issue imports |
+| Spec | The Sub-issue's or One-off's acceptance criteria, Test scenarios, Files owned, Interfaces and Assumptions, and the Epic's decisions when there is an Epic | A scenario with no test; a function renamed from what a sibling Sub-issue imports |
 | Quality | Correctness, the Depth check from [codebase-design](codebase-design.md), and the documents on the repo's Laws line | A swallowed error on a write path; a new module that makes its callers learn as much as it does |
+
+An **Assumption** of the issue marked `read` or `decided` that no longer holds in the code as built fails the spec verdict; `proven` ones are left to their tests in the Verify block.
 
 Each finding is one line with a severity (Critical, Important or Minor), the file and line, and a **Law tag** naming the rule it enforces, such as `[ticket#Interfaces]` or `[CLAUDE.md#Prose]`. A finding needs at least 80% confidence and a concrete failure behind it; a hunch stays out. Any Critical or Important finding fails its verdict.
 
