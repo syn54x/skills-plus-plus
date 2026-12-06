@@ -65,6 +65,8 @@ An **Interface deviation** is the one exit. When a signature the issue gives for
 
 Type-check and rerun your current test file often. The full suite is CI's job. Commit in small conventional commits; leave the history unsquashed.
 
+**A false Assumption.** When the code shows an **Assumption** in the issue is false, stop and follow [ASSUMPTIONS.md](ASSUMPTIONS.md).
+
 **Escalate rather than guess** when the issue needs an architectural choice with more than one fair answer, when understanding the code needs more than the brief and the issue gave and you cannot find it, when the plan did not foresee the restructuring the work needs, or when you have read file after file without getting closer. Go to *Stopping without a pull request*.
 
 ## 5. Verify

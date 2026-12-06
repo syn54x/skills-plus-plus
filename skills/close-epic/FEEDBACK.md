@@ -59,6 +59,7 @@ spp builds the issue body and the tally comment from the `spp-feedback/2` templa
 | `undeclared-deviation` | a Produces or Consumes signature changed without an **Interface deviation** line |
 | `contract-edited` | a Ticket contract changed after `ready-for-agent`: an Interface deviation, a Spec delta, or a Verify block that no longer matches its pin |
 | `brief-gap` | a worker stopped with `NEEDS_CONTEXT` or `BLOCKED` for a fact missing from its brief |
+| `false-assumption` | a worker found an **Assumption** in its Ticket contract false and handed the issue back to `needs-info` |
 | `fix-round` | a gate verdict failed and sent the worker back |
 | `fix-regression` | a panel finding in a later round fell on a line the previous fix round changed |
 | `law-told` | findings in fix rounds that cite a Law the worker had (the told total) |
