@@ -8,7 +8,7 @@ metadata:
       url: "https://github.com/obra/superpowers/tree/main/skills/writing-plans"
 ---
 
-Harden one issue. The worker who later builds it reads that issue and nothing else, so the body has to answer four questions the worker would otherwise ask: what am I making, which files are mine, what do my neighbours call things, and how do I know I am finished. Every answer is checked against the repository before it is written, since an answer taken from the plan is the one that turns out wrong mid-build.
+Harden one issue. The worker who later builds it reads that issue and nothing else, so the body has to answer four questions the worker would otherwise ask: what am I making, which files are mine, what do my neighbours call things, and how do I know I am finished. Check every answer against the repository before writing it; an answer taken from the plan is the one that turns out wrong mid-build.
 
 The examples below follow one issue: adding a `--since <date>` flag to a CLI's `report` command.
 
@@ -24,13 +24,15 @@ Read `GLOSSARY.md` and the Laws line's documents first; the body speaks their te
 
 `## What to build` describes the change from where its user stands: "`report --since 2026-01-01` lists only entries on or after that date". Layers and file names belong elsewhere. If the caller hands you an approved narrowing, this section gains a `**Narrows:**` line, in the caller's words, stating which Epic behaviour is reduced and to what.
 
+Before writing What to build, read [ASSUMPTIONS.md](ASSUMPTIONS.md) and follow it. The contract carries `## Assumptions`, with none left `unchecked`. What to build names a mechanism only when a `proven` Assumption backs it.
+
 `## Acceptance criteria` is a checklist in which every box can be ticked by an observation, and none could be ticked on the base commit. A box that is true before work starts measures nothing. The one exception is a criterion marked as already covered (see the **Necessity check** below), which is true on the base commit by design: an existing test already holds it.
 
 Then pick the size label, one only (or the field the Routing block's Sizes line names). Start from `size:M`. Raise it to `size:L` when the issue runs a migration, changes a contract other issues share, or edits callers in more than one package. Lower it to `size:S` when it fits a single session, touches three files or fewer, and does neither of those things. Remove any other `size:` label as you set it. Whether the issue is ready is the caller's call; harden never adds `ready-for-agent`.
 
 ## Which files are mine
 
-`## Files owned` holds `Create:`, `Modify:` and `Test:` lines with paths in backticks, all in one repo (two repos means two issues). These paths are a lock: a **Wave** never runs two workers whose paths overlap, so a glob that locks a whole folder holds up everyone else who needs it. List files.
+`## Files owned` holds `Create:`, `Modify:` and `Test:` lines with paths in backticks, all in one repo (two repos means two issues). These paths are a lock: a **Wave** never runs two workers whose paths overlap, so list files, never a glob that locks a whole folder.
 
 Three of the six code checks exist to finish this list, because each finds a file the worker would otherwise edit without owning it:
 
@@ -53,7 +55,7 @@ When the other issue lives in another repo, write it `owner/repo#N` and describe
 - Happy path: run `report --since 2026-01-01` → two of the four sample entries print
 - Error path: run `report --since yesterday` → exit 2 with `invalid date: yesterday`
 
-The right side records an effect the left side caused. A control is something to use, never something to look at: "click Export → a CSV downloads" can only be tested by clicking, while "Export is enabled" can pass with nothing exported. If nothing behaves differently afterwards, the section is the one line `Test expectation: none, because <reason>`.
+The right side records an effect the left side caused. A control is something to use, never something to look at: "click Export → a CSV downloads" is tested by clicking, while "Export is enabled" passes with nothing exported. If nothing behaves differently afterwards, the section is the one line `Test expectation: none, because <reason>`.
 
 The **Necessity check** applies here. Call the Skill tool with "tdd" for the rule, under its heading `## The Necessity check`; it is not restated. Put each scenario the plan proposed through it, and one of three things happens:
 
@@ -63,7 +65,7 @@ The **Necessity check** applies here. Call the Skill tool with "tdd" for the rul
 | It differs from other scenarios only by input | One table scenario: one line, one test, each input with its result in the same order. |
 | It takes ownership of a behaviour an existing test covers at another layer | The line ends ``; replaces `file::name` ``, that test's file joins Files owned as a `Test:` entry, an acceptance criterion says ``` `file::name` no longer exists ```, and Verify gains the command [PRUNING.md](PRUNING.md) describes, which fails while that test's name is still in its file. |
 
-`file` is the path from the repo root and `name` the test's name, the form the worker uses in the pull request's Ticket section. For `report --since`, a scenario that `test/report.test.ts::keeps entries on or after the date` already covers loses its line, and its criterion ends ``(already covered by `test/report.test.ts::keeps entries on or after the date`)``. Name the **Keeper** the way `tdd`'s deliberate-break check does, but you change no code in the working checkout, so make the break in a scratch copy. If the break was not run (no shell, or nothing can be run), the mark reads ``(already covered by `file::name`, break not run)``. When every scenario is dropped, the section is the one-line form, ``Test expectation: none, because `file::name` already covers it``, naming each **Keeper**. A replaced test needs no proof of its own, because its replacement is written test-first and seen red; the criterion is what makes the worker delete it. You name no removal other than a test one of the issue's own scenarios replaces; you do not sweep the issue's test files for others.
+`file` is the path from the repo root and `name` the test's name. For `report --since`, a scenario that `test/report.test.ts::keeps entries on or after the date` already covers loses its line, and its criterion ends ``(already covered by `test/report.test.ts::keeps entries on or after the date`)``. Name the **Keeper** the way `tdd`'s deliberate-break check does, but you change no code in the working checkout, so make the break in a scratch copy. If the break was not run (no shell, or nothing can be run), the mark reads ``(already covered by `file::name`, break not run)``. When every scenario is dropped, the section is the one-line form, ``Test expectation: none, because `file::name` already covers it``, naming each **Keeper**. A replaced test needs no proof of its own: its replacement is written test-first and seen red. You name no removal other than a test one of the issue's own scenarios replaces; you do not sweep the issue's test files for others.
 
 A pruning issue (its body holds `## Pruning opportunity`) is hardened by [PRUNING.md](PRUNING.md): read it before writing the contract.
 
@@ -71,17 +73,17 @@ The **scenario data exists** check applies here. Whatever a result asserts on, b
 
 `## Verify` is one fenced block of commands to run from the repo root, and passing it is what done means; the worker runs it, and so does the reviewer after them. Each line is a command, never an instruction to inspect something. Tests are selected to this issue, by its Test paths or the test-selection tool the Laws name, because CI already runs everything on the pull request. The block also holds every static gate CI runs on a pull request (a whole-repository command that is not a test run: the type-check, the lint), each written as the CI workflow or the Laws write it; a repo whose CI runs none adds nothing.
 
-The **Verify resolves, and is green on the base branch where it can be** check applies here. The base is the branch the work will start from: the Epic's integration branch when it already exists, otherwise the branch build will cut it from (the default branch unless the Epic or the Routing block names another), and for a One-off, the default branch. Every tool must be on the machine or named in the repo's own tooling (the CI workflow, a Makefile, `pyproject.toml`, package scripts), and every subcommand must answer `--help`. Next, on a fresh checkout of the base branch, run each command that does not wait on this issue's code, such as a lint, a typecheck or an existing test path. Any that fail there would greet the worker with a red it did not cause, so fix the block now. Commands for tests the issue will add fail today by design; for those, resolving is enough.
+The **Verify resolves, and is green on the base branch where it can be** check applies here. The base is the branch the work will start from: the Epic's integration branch when it already exists, otherwise the branch build will cut it from (the default branch unless the Epic or the Routing block names another), and for a One-off, the default branch. Every tool must be on the machine or named in the repo's own tooling (the CI workflow, a Makefile, `pyproject.toml`, package scripts), and every subcommand must answer `--help`. Next, on a fresh checkout of the base branch, run each command that does not wait on this issue's code, such as a lint, a typecheck or an existing test path. Fix any that fail there now, or the worker starts on a red it did not cause. Commands for tests the issue will add fail today by design; for those, resolving is enough.
 
 ## Nothing left to ask
 
-Read the six sections as the worker would, and remove every spot where they would have to come back with a question. `spp lint ticket` catches the literal markers: `TBD`, `TODO`, a lone `?`, "add appropriate ...", "similar to #N", a missing or empty section, a scenario without its category or arrow, and a size count other than one. You catch what a script cannot: a criterion with no way to observe it, a promise of tests with no scenarios, a Consumes name no issue produces.
+Read the sections as the worker would, and remove every spot where they would have to come back with a question. `spp lint ticket` catches the literal markers: `TBD`, `TODO`, a lone `?`, "add appropriate ...", "similar to #N", a missing or empty section, a scenario without its category or arrow, and a size count other than one. You catch what a script cannot: a criterion with no way to observe it, a promise of tests with no scenarios, a Consumes name no issue produces.
 
 ## Write, lint, or route
 
 Write the body to a file unique to this issue, apply it with `gh issue edit <N> --body-file <file>`, and run `spp lint ticket <N> --pin <file>` with that same file. Each line of its output names a rule and the failure; fix, write, and run again until it prints `ok`. That last run also pins the Verify block you wrote: the hash of the file's block goes into the progress comment, and `spp verify` refuses to run a block that differs from it, because anyone who can edit the issue can rewrite the commands a worker will run. The pin comes from your file, never from the issue, so an edit someone makes after your write fails the lint with `pin-match` instead of being approved. So this run is always the last step, after the final edit to the body.
 
-Some gaps need a person: an output nobody has decided, a base-branch failure this issue cannot fix, an Interface the Epic leaves open, a placement no law settles. For those, `gh issue edit <N> --add-label needs-info --remove-label ready-for-agent`, then one comment titled **Still open** with a bullet per gap naming the section it holds up.
+Some gaps need a person: an output nobody has decided, a base-branch failure this issue cannot fix, an Interface the Epic leaves open, a placement no law settles, an Assumption only a person can settle. For those, `gh issue edit <N> --add-label needs-info --remove-label ready-for-agent`, then one comment titled **Still open** with a bullet per gap naming the section it holds up.
 
 ## Done when
 
