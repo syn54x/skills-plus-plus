@@ -13,11 +13,11 @@ import { notesFile } from "./notes-log.ts";
 import { currentRepo } from "./notes.ts";
 import { lowerMode, readSelfImprovementMode, SELF_IMPROVEMENT_MODES, type SelfImprovementMode, selfImprovementModeOf } from "./routing.ts";
 
-/** The categories a Signal may carry: the 15 of `skills/close-epic/FEEDBACK.md`, then the four the Signal sources add. */
+/** The categories a Signal may carry: the 15 of `skills/close-epic/FEEDBACK.md`, then the five the Signal sources add. */
 export const SIGNAL_CATEGORIES = [
   "verify-unrunnable", "contract-gap", "missed-edge", "undeclared-deviation", "brief-gap", "fix-round", "law-told",
   "law-not-told", "human-needed", "panel-noise", "panel-gap", "hook-wrong", "driver-failed", "step-unclear", "other",
-  "fix-regression", "contract-edited", "wish", "escaped-defect",
+  "fix-regression", "contract-edited", "wish", "escaped-defect", "false-assumption",
 ] as const satisfies readonly string[];
 
 /** What a Signal says was corrected: one of the categories `spp signal --help` lists. */

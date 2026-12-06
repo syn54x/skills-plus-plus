@@ -1,6 +1,6 @@
 ## What it does
 
-`to-spec` files the plan you have just worked out as an Epic, a single GitHub issue that holds the spec and doubles as the PRD. The agent reads the conversation, the code the plan touches, your glossary and your ADRs, writes the Epic in the glossary's words, and publishes it with the `ready-for-agent` label.
+`to-spec` files the plan you have just worked out as an Epic, a single GitHub issue that holds the spec and doubles as the PRD. The agent reads the conversation, the code the plan touches, your glossary and your ADRs, writes the Epic in the glossary's words, lists the Assumptions the plan rests on (taken from the grilling's `Rests on:` lines, leaving out any you turned down), and publishes it with the `ready-for-agent` label.
 
 It adds no questions of its own to the conversation you already had, with one deliberate exception, the test seams, which it puts to you before anything is published. Everything else in the Epic comes from what was said or what the repo shows. If the plan depends on a choice nobody made, `to-spec` stops and sends you back to `/grill` instead of making the choice for you.
 
@@ -57,3 +57,4 @@ Write the few stories that are true and put the weight on Implementation Decisio
 - Its wording matches your glossary, and no ADR is contradicted.
 - Out of Scope names the things you turned down.
 - It finishes with the issue link and a request to run `/to-tickets`, and starts no further step itself.
+- Every line under Assumptions is one you accepted as a `Rests on:` line during the grilling, or the section says there were none.

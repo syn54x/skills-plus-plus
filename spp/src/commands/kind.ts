@@ -7,10 +7,16 @@
  * `--json` the answer is one line, such as `one-off: carries the ticket contract and one size`; with `--json` it prints
  * {@link Kind}.
  *
+ * It lints as the ready gate does (ADR 0015): an issue whose trusted progress comment records `assumptions: true`,
+ * written with its Verify pin by this release or a later one, must carry the Assumptions section, so one that lost it
+ * is `raw: missing Assumptions`. An issue pinned by an older release has no such field and is still a One-off or a
+ * Sub-issue without the section. Whenever the section is present, a malformed or `unchecked` **Assumption** makes the
+ * issue raw.
+ *
  * @module
  */
 import { runGh } from "../gh.ts";
-import { checkPin } from "../pin.ts";
+import { assumptionsRequired, checkPin, progressTrailer } from "../pin.ts";
 import { isIssueRef, lintTicket, parseTicket } from "../ticket.ts";
 
 /** What an issue is: the `--json` shape of `spp kind`. */
@@ -60,9 +66,11 @@ export async function run(args: string[]): Promise<number> {
     parent: { url: string } | null;
     subIssuesSummary: { total: number };
   };
-  const failures = lintTicket(issue.body ?? "", issue.labels.map((l) => l.name));
+  // Read before the lint, which needs the trailer's word on whether the Assumptions section is required.
+  const trailer = issue.subIssuesSummary.total === 0 ? await progressTrailer(rest[0]) : null;
+  const failures = lintTicket(issue.body ?? "", issue.labels.map((l) => l.name), assumptionsRequired(trailer));
   // The ready gate's pin check: a block never pinned, or edited since, is no longer hardened.
-  const pin = issue.subIssuesSummary.total === 0 && failures.length === 0 ? await checkPin(rest[0], parseTicket(issue.body ?? "").verify) : null;
+  const pin = issue.subIssuesSummary.total === 0 && failures.length === 0 ? await checkPin(rest[0], parseTicket(issue.body ?? "").verify, trailer) : null;
   const result: Kind =
     issue.subIssuesSummary.total > 0
       ? { kind: "epic", reason: `${issue.subIssuesSummary.total} Sub-issues` }

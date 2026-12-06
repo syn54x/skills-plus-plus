@@ -13,13 +13,15 @@ import { trustedAuthor } from "./snapshot.ts";
 // One correction: the issue whose Marker comment names the maker, as the caller typed it (`ref`, resolved against
 // `base` when it names only a number), the field of the maker (`"verifyPin"` for the pin's maker, none for the
 // comment's last write), the skill charged when none is named, spp's own evidence text (given the resolved issue as
-// `owner/repo#N`, so every spelling of one issue gives one evidence), and an optional check that must pass.
+// `owner/repo#N`, so every spelling of one issue gives one evidence), and an optional check that must pass. `charge`
+// names a skill charged with an empty step whatever the maker names; only the version then comes from the maker.
 type Correction = {
   ref: string;
   base?: string;
   category: SignalCategory;
   field?: "verifyPin";
   fallback: string;
+  charge?: string;
   evidence: (data: Data | null, name: string) => string;
   allow?: (issue: Issue) => Promise<boolean>;
 };
@@ -54,7 +56,7 @@ async function record(command: string, c: Correction, trailer?: Data | null): Pr
     const maker = readMaker(data, c.field);
     const about = issueRepo(issue, own);
     const evidence = c.evidence(data, `${about}#${issue.number}`);
-    return { about, category: c.category, skill: maker?.skill ?? c.fallback, step: maker?.step ?? "", evidence, ...(maker && { version: maker.version }) };
+    return { about, category: c.category, skill: c.charge ?? maker?.skill ?? c.fallback, step: c.charge ? "" : (maker?.step ?? ""), evidence, ...(maker && { version: maker.version }) };
   });
   if ("failed" in r) say(command, r.failed);
 }
@@ -71,20 +73,28 @@ export async function verdictCorrection(pr: string, v: { ticket: string; head: s
   });
 }
 
-const HAND_BACKS: Record<string, { category: SignalCategory; field?: "verifyPin"; fallback: string }> = {
+type HandBack = { category: SignalCategory; field?: "verifyPin"; fallback: string; charge?: string };
+
+const HAND_BACKS: Record<string, HandBack> = {
   "needs-info": { category: "brief-gap", field: "verifyPin", fallback: "harden" },
   blocked: { category: "missed-edge", field: "verifyPin", fallback: "harden" },
   "ready-for-human": { category: "human-needed", fallback: "implement-issue" },
 };
 
+// Harden alone writes the Assumptions section (ADR 0015), so every false Assumption falls in one harden group.
+const FALSE_ASSUMPTION: HandBack = { category: "false-assumption", field: "verifyPin", fallback: "harden", charge: "harden" };
+
 /**
  * A Hand-back along `route`: `brief-gap` or `missed-edge` charged to the pin's maker, or `human-needed` charged to the
  * worker whose write the Hand-back replaced, both read from `before`, the progress trailer as it stood before the
- * Hand-back's own write. A reason starting `worker lost` names no wrong artifact.
+ * Hand-back's own write. A `needs-info` reason starting `false assumption:` records a `false-assumption` instead, always
+ * charged to harden with an empty step, at the version of the pin's maker (the running version when none is named). A
+ * reason starting `worker lost` names no wrong artifact.
  */
 export async function handBackCorrection(arg: string, route: string, reason: string, before: Data): Promise<void> {
   if (reason.startsWith("worker lost")) return;
-  await record("hand-back", { ref: arg, ...HAND_BACKS[route], evidence: (_, name) => `${name} ${route}: ${reason}` }, before);
+  const kind = route === "needs-info" && reason.startsWith("false assumption:") ? FALSE_ASSUMPTION : HAND_BACKS[route];
+  await record("hand-back", { ref: arg, ...kind, evidence: (_, name) => `${name} ${route}: ${reason}` }, before);
 }
 
 /**

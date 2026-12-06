@@ -37,7 +37,7 @@ If the readers are so entangled that a migrate slice breaks the build until its 
 
 ## 2. Agree the breakdown
 
-Number the slices, and under each give its title, its blockers, and what the user will be able to see work when it merges. Then ask the user to look for three faults: an edge where the later slice does not in fact need the earlier one; a slice that is really one layer and demonstrates nothing; a slice too large for one session, or so small it is not worth a worker. Revise and repeat until the user approves. Nothing is created before that.
+Number the slices, and under each give its title, its blockers, what the user will be able to see work when it merges, and the Epic's **Assumptions** it depends on (the `- ` bullets of the Epic's `## Assumptions` section). A *seam* Assumption, where one slice produces an interface and another consumes it, goes under both. Show any Assumption no slice depends on, and the user names its slice or drops it. When the section is absent or holds the `None:` line, there is nothing to hand. Then ask the user to look for three faults: an edge where the later slice does not in fact need the earlier one; a slice that is really one layer and demonstrates nothing; a slice too large for one session, or so small it is not worth a worker. Revise and repeat until the user approves. Nothing is created before that.
 
 ## 3. Publish
 
@@ -50,11 +50,11 @@ Number the slices, and under each give its title, its blockers, and what the use
    ```
 
    The body carries `## Parent` with the Epic and `## Blocked by` with the blockers (for human readers; spp reads the native edges). It gets no Triage role label yet. A slice is created in the repo whose files it changes, and a blocker in another repo is given by URL.
-3. Call the Skill tool with "harden" for every Sub-issue, passing the issue, its approved slice and the Epic. harden writes the Ticket contract and the size. The contract sections are harden's alone, so any later change to one goes back through harden with the change spelled out.
+3. Call the Skill tool with "harden" for every Sub-issue, passing the issue, its approved slice, the Epic and the Assumptions the slice carries. For a seam Assumption, also name the far-side Sub-issue, and harden the producing side first: harden settles it with one **Proof prototype** through the seam, far side stubbed. Pass that contract's ``Evidence: proven, `prototype/<slug>`: ...`` line with the Assumption to the consuming side's call, so both cite one proof. Every Sub-issue is hardened here, before step 5 releases any; none waits on another's merge. harden writes the Ticket contract and the size. The contract sections are harden's alone, so any later change to one goes back through harden with the change spelled out.
 
 ## 4. Check the set
 
-Each harden run saw one Sub-issue. Read all of the hardened bodies together for the five things only the whole set shows.
+Each harden run saw one Sub-issue. Read all of the hardened bodies together for the six things only the whole set shows.
 
 **Locks that would stall a Wave.** spp never puts two Sub-issues in one Wave when their Files owned share a Modify or Test path, so an overlap between two Sub-issues with no chain of edges between them becomes a delay nobody chose. Two Creates clash only on the same file. For each overlap, either add an edge (`gh issue edit <later> --add-blocked-by <earlier>`) or fold the two slices into one; giving up that bit of parallelism is expected.
 
@@ -65,6 +65,8 @@ Each harden run saw one Sub-issue. Read all of the hardened bodies together for 
 **Values worked out twice.** Look for a Sub-issue that works a value out from another module's output: a client that infers each row's state from a summary the server returns, a report that recomputes a total a service already holds. The second derivation has to match the first in every case, and review finds the misses one round at a time. Name each such value to the user and ask whether the module that holds the inputs should produce it itself. If it should, fix the set before release: send the producing Sub-issue back to harden for a Produces line that carries the value, or add a Sub-issue that produces it as step 3 does, with its consumer blocked by it. Either way, send the consuming Sub-issue back to harden to read the value in place of working it out. If the derivation is intended, only the user can accept it; once they do, both Sub-issues stand as written, with no line added.
 
 **Paths that move under a Verify block.** For each path a Sub-issue moves, renames or removes (its What to build or Files owned says so), look for every other Sub-issue whose Verify block names the old path. Once the move merges, that block fails on a missing file, and `spp verify` refuses the corrected block until harden pins it again. Put the mover first: make it a blocker of each such Sub-issue (`gh issue edit <later> --add-blocked-by <mover>`), and send each back to harden with the change spelled out, so its Verify block names the new path. When the mover cannot go first because it needs that Sub-issue's merged code, send the Sub-issue back to harden to rewrite the Verify line so it names no path that will move.
+
+**Assumptions that went missing.** Walk the Epic's Assumptions one by one. Each must sit in the `## Assumptions` section of the Sub-issue it was handed to, and a seam Assumption in both, each with an ``Evidence: proven`` line naming the same `prototype/<slug>` branch. When one is missing, or a seam's two sides cite different proofs or none, send the Sub-issue back to harden with the Assumption spelled out.
 
 Finish with `spp status <epic> --json`. A non-empty `cycle` means the edges loop; break the loop before continuing.
 

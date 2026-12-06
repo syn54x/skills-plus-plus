@@ -14,5 +14,8 @@
         "percentCompleted": 0
       }
     }
+  },
+  "api repos/{owner}/{repo}/issues/13/comments --paginate --jq .[] | [.id, .body, .user.login, .author_association] | @json": {
+    "stdout": ""
   }
 }

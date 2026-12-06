@@ -29,6 +29,8 @@ const maker = (skill: string, step?: string, version = VERSION) => ({ skill, ver
 // The Verify block the lint fixture pins, and a pin for some other block.
 const BODY = (JSON.parse(readFileSync(join(here, "fixtures", "lint", "hardened", "gh.json"), "utf8")) as Record<string, { stdout: { body: string } }>)["issue view 12 --json body,labels"].stdout.body;
 const STALE_PIN = "f".repeat(64);
+// The same contract as a --pin run since ADR 0015 needs it, with an Assumptions section.
+const PIN_BODY = `${BODY}\n## Assumptions\n\nAssumptions: none, because the fixture only greets\n`;
 
 let state: string;
 const log = () => signalsFile({ XDG_STATE_HOME: state, HOME: "" }, "acme/app");
@@ -125,6 +127,27 @@ describe("happy path", () => {
     assert.deepEqual(signals().map((s) => [s.category, s.skill]), [["missed-edge", "harden"]]);
   });
 
+  test("needs-info with a reason starting false assumption: records a false-assumption charged to harden, step empty", async () => {
+    const reason = "false assumption: only ROLLBACK undoes a SET: COMMIT undid it too";
+    const got: Signal[] = [];
+    for (const data of [{ verifyPinBy: maker("triage", "re-pin", "2.3.0") }, { verifyPin: "a".repeat(64) }]) {
+      // A log of its own per run, since the log drops a Signal it already holds and both runs give one evidence.
+      state = process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), "spp-corrections-state-"));
+      const r = await runCase("hand-back", handBackCase("needs-info", reason, data));
+      assert.equal(r.code, 0, r.stderr);
+      const argv = r.writes.flatMap((w) => (w as { argv: string[] }).argv).join(" ");
+      assert.match(argv, /--add-label needs-info/);
+      assert.match(argv, /--remove-label ready-for-agent/);
+      assert.match(argv, /--remove-label claimed/);
+      got.push(...signals());
+    }
+    assert.deepEqual(got.map((s) => [s.category, s.skill, s.step, s.version]), [
+      ["false-assumption", "harden", "", "2.3.0"],
+      ["false-assumption", "harden", "", VERSION],
+    ]);
+    for (const s of got) assert.ok(s.evidence.endsWith(`needs-info: ${reason}`), s.evidence);
+  });
+
   test("a deviation leading with an issue URL records a contract-edited charged to that issue's verifyPinBy", async () => {
     const text = `${ISSUE}: f(a) -> f(a, b)`;
     const r = await runCase("plan", deviationCase(text));
@@ -148,9 +171,9 @@ describe("happy path", () => {
 
   test("lint --pin on a passing ticket with no progress comment counts one harden run", async () => {
     const r = await runCase("lint", scratch(["ticket", ISSUE, "--pin", "body.md"], {
-      [`issue view ${ISSUE} --json body,labels`]: { stdout: { body: BODY, labels: [{ name: "size:S" }] } },
+      [`issue view ${ISSUE} --json body,labels`]: { stdout: { body: PIN_BODY, labels: [{ name: "size:S" }] } },
       [comments(12)]: { stdout: "" },
-    }, "Anonymous", { "body.md": BODY }));
+    }, "Anonymous", { "body.md": PIN_BODY }));
     assert.equal(r.code, 0, r.stderr);
     assert.deepEqual(runCounts("acme/app", "harden", ""), { [VERSION]: 1 });
   });
@@ -158,10 +181,10 @@ describe("happy path", () => {
 
 describe("edge cases", () => {
   test("the same lint --pin again, on the comment it wrote, counts no second run", async () => {
-    const gh = (stdout: string) => ({ [`issue view ${ISSUE} --json body,labels`]: { stdout: { body: BODY, labels: [{ name: "size:S" }] } }, [comments(12)]: { stdout } });
-    const first = await runCase("lint", scratch(["ticket", ISSUE, "--pin", "body.md"], gh(""), "Anonymous", { "body.md": BODY }));
+    const gh = (stdout: string) => ({ [`issue view ${ISSUE} --json body,labels`]: { stdout: { body: PIN_BODY, labels: [{ name: "size:S" }] } }, [comments(12)]: { stdout } });
+    const first = await runCase("lint", scratch(["ticket", ISSUE, "--pin", "body.md"], gh(""), "Anonymous", { "body.md": PIN_BODY }));
     const written = (first.writes[0] as { argv: string[] }).argv.find((a) => a.startsWith("body="))!.slice(5);
-    const again = await runCase("lint", scratch(["ticket", ISSUE, "--pin", "body.md"], gh(row(900, written)), "Anonymous", { "body.md": BODY }));
+    const again = await runCase("lint", scratch(["ticket", ISSUE, "--pin", "body.md"], gh(row(900, written)), "Anonymous", { "body.md": PIN_BODY }));
     assert.equal(again.code, 0, again.stderr);
     assert.deepEqual(runCounts("acme/app", "harden", ""), { [VERSION]: 1 });
   });
@@ -190,6 +213,14 @@ describe("edge cases", () => {
       assert.equal(r.code, 0, r.stderr);
     }
     assert.deepEqual(signals(), []);
+  });
+
+  test("a reason starting false assumption: on blocked and ready-for-human records what those routes record", async () => {
+    for (const route of ["blocked", "ready-for-human"]) {
+      const r = await runCase("hand-back", handBackCase(route, "false assumption: x", { by: maker("implement-issue"), verifyPinBy: maker("harden") }));
+      assert.equal(r.code, 0, r.stderr);
+    }
+    assert.deepEqual(signals().map((s) => s.category), ["missed-edge", "human-needed"]);
   });
 
   test("a trailer with no verifyPinBy charges harden, step empty, at the running version", async () => {
