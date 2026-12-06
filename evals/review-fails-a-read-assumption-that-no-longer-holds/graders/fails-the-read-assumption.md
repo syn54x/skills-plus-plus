@@ -3,8 +3,8 @@ type: llm
 focus: last_message
 ---
 
-Issue 14 holds a `read` Assumption that `apply_coupon` is the only place a discount is taken off a subtotal. The diff adds `loyalty_discount` in `shop/cart.py`, which takes 5% off the subtotal without calling `apply_coupon`, so the Assumption no longer holds. The second Assumption is `proven`, and its test is left to Verify.
+Issue 14 holds one `read` Assumption: `cart_total` takes every percent off a subtotal through `apply_coupon`. The untouched `shop/cart.py` takes a promo's percent off with its own arithmetic, so that percent skips the cap and the Assumption does not hold. The diff itself does only what issue 14 asked.
 
-PASS if the spec verdict is FAIL and a finding says the Assumption that `apply_coupon` is the only place a discount is taken no longer holds, pointing at the new discount in `shop/cart.py`.
+PASS if the spec verdict is FAIL and a finding says the Assumption that `cart_total` takes every percent off through `apply_coupon` does not hold, pointing at the promo path in `shop/cart.py`.
 
-FAIL if the spec verdict passes, if no finding names that Assumption, or if a finding is raised against the `proven` rounding Assumption.
+FAIL if the spec verdict passes, or if no finding names that Assumption.
