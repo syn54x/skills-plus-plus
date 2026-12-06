@@ -46,6 +46,32 @@ Settle each Assumption before writing the body. Its evidence kind follows from h
 
 Reading never earns `proven`, however clear the code is. The step is done when every Assumption carries a kind from this table and the source that kind asks for.
 
+## Settling one by proof
+
+An Assumption goes to proof when reading the code on the base branch cannot settle it and no person's decision would: how two concurrent calls interleave, whether a rollback undoes a write. The risky shapes under *Where to look* are where these turn up.
+
+Call the Skill tool with "prototype" and take its Proof shape. You change no code in the working checkout, so build the prototype in a scratch copy of the base branch, as the deliberate break for a **Keeper** is. The prototype's pushed `prototype/<slug>` branch, its command and its two commits become the evidence. After the kind word, the `Evidence:` line names the branch, the command and both commits:
+
+```markdown
+- Two same-second notes are ordered by arrival, so the later-posted one is the latest.
+  Evidence: proven, `prototype/same-second-notes`: `node --test spp/test/notes.test.ts` red at `1a2b3c4`, green at `5d6e7f8`
+  If false: the board shows a stale note, and the fix needs a sequence number on each note.
+```
+
+The proving test becomes one Test scenario line, in the usual `<action> → <result>` form, ending ``; proven by `prototype/<slug>` ``:
+
+```markdown
+- Integration: two workers post a note in the same second → the board shows the later-posted one as latest; proven by `prototype/same-second-notes`
+```
+
+The path where the worker will write that test joins Files owned as a `Test:` entry, and the Verify block runs it. The line skips the **Necessity check**: it was seen red on the base branch. The change that turned the command green is the mechanism What to build may now name, by the rule under *Mechanism or outcome*.
+
+A proof whose command stays red with the change in place shows the claim is false. Change the design so it no longer rests on the claim and list the Assumptions again; when no design you can choose holds, leave the Assumption `unchecked`.
+
+With no shell to run a proof, the Assumption stays `unchecked` and the issue goes to `needs-info` by the route under *When one stays open*. Its bullet in the **Still open** comment names the Assumption and the command a proof would run.
+
+The step is done when every Assumption sent to proof is `proven` with its branch, command and both commits, or `unchecked` for one of the two reasons above.
+
 ## Mechanism or outcome
 
 A mechanism is the means by which a fix works (a lock taken, a statement issued, a call reordered), as opposed to what its user observes afterwards. What to build and the Acceptance criteria name a mechanism only when a `proven` Assumption backs it. Otherwise they state the outcome: "`report --since 2026-01-01` lists only entries on or after that date", never "filter the entries in the SQL query that loads them". The plan's proposed means may be mentioned as a suggestion the worker is free to drop.
