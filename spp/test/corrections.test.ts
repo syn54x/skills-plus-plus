@@ -29,6 +29,8 @@ const maker = (skill: string, step?: string, version = VERSION) => ({ skill, ver
 // The Verify block the lint fixture pins, and a pin for some other block.
 const BODY = (JSON.parse(readFileSync(join(here, "fixtures", "lint", "hardened", "gh.json"), "utf8")) as Record<string, { stdout: { body: string } }>)["issue view 12 --json body,labels"].stdout.body;
 const STALE_PIN = "f".repeat(64);
+// The same contract as a --pin run since ADR 0015 needs it, with an Assumptions section.
+const PIN_BODY = `${BODY}\n## Assumptions\n\nAssumptions: none, because the fixture only greets\n`;
 
 let state: string;
 const log = () => signalsFile({ XDG_STATE_HOME: state, HOME: "" }, "acme/app");
@@ -148,9 +150,9 @@ describe("happy path", () => {
 
   test("lint --pin on a passing ticket with no progress comment counts one harden run", async () => {
     const r = await runCase("lint", scratch(["ticket", ISSUE, "--pin", "body.md"], {
-      [`issue view ${ISSUE} --json body,labels`]: { stdout: { body: BODY, labels: [{ name: "size:S" }] } },
+      [`issue view ${ISSUE} --json body,labels`]: { stdout: { body: PIN_BODY, labels: [{ name: "size:S" }] } },
       [comments(12)]: { stdout: "" },
-    }, "Anonymous", { "body.md": BODY }));
+    }, "Anonymous", { "body.md": PIN_BODY }));
     assert.equal(r.code, 0, r.stderr);
     assert.deepEqual(runCounts("acme/app", "harden", ""), { [VERSION]: 1 });
   });
@@ -158,10 +160,10 @@ describe("happy path", () => {
 
 describe("edge cases", () => {
   test("the same lint --pin again, on the comment it wrote, counts no second run", async () => {
-    const gh = (stdout: string) => ({ [`issue view ${ISSUE} --json body,labels`]: { stdout: { body: BODY, labels: [{ name: "size:S" }] } }, [comments(12)]: { stdout } });
-    const first = await runCase("lint", scratch(["ticket", ISSUE, "--pin", "body.md"], gh(""), "Anonymous", { "body.md": BODY }));
+    const gh = (stdout: string) => ({ [`issue view ${ISSUE} --json body,labels`]: { stdout: { body: PIN_BODY, labels: [{ name: "size:S" }] } }, [comments(12)]: { stdout } });
+    const first = await runCase("lint", scratch(["ticket", ISSUE, "--pin", "body.md"], gh(""), "Anonymous", { "body.md": PIN_BODY }));
     const written = (first.writes[0] as { argv: string[] }).argv.find((a) => a.startsWith("body="))!.slice(5);
-    const again = await runCase("lint", scratch(["ticket", ISSUE, "--pin", "body.md"], gh(row(900, written)), "Anonymous", { "body.md": BODY }));
+    const again = await runCase("lint", scratch(["ticket", ISSUE, "--pin", "body.md"], gh(row(900, written)), "Anonymous", { "body.md": PIN_BODY }));
     assert.equal(again.code, 0, again.stderr);
     assert.deepEqual(runCounts("acme/app", "harden", ""), { [VERSION]: 1 });
   });

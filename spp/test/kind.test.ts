@@ -60,6 +60,15 @@ describe("integration", () => {
     await assertCase("kind", fixture("one-off-text")); // expected.txt
   });
 
+  // ADR 0015: a pin written with assumptions: true keeps the Assumptions section required, as the ready gate does.
+  test("spp kind 12 on an issue whose trailer holds assumptions: true and whose body has no section is raw: missing Assumptions", async () => {
+    await assertCase("kind", fixture("raw-no-assumptions"));
+  });
+
+  test("spp kind 12 on an issue whose trailer holds assumptions: true, with a passing section and no parent, is a one-off", async () => {
+    await assertCase("kind", fixture("one-off-assumptions"));
+  });
+
   test("a non-issue argument exits 2 with usage", async () => {
     const r = await assertCase("kind", fixture("bad-ref"), 2);
     assert.match(r.stderr, /usage: spp kind/);

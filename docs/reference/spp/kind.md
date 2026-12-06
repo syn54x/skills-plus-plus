@@ -6,6 +6,12 @@ Epic, never as a One-off. Without
 `--json` the answer is one line, such as `one-off: carries the ticket contract and one size`; with `--json` it prints
 [Kind](#kind).
 
+It lints as the ready gate does (ADR 0015): an issue whose trusted progress comment records `assumptions: true`,
+written with its Verify pin by this release or a later one, must carry the Assumptions section, so one that lost it
+is `raw: missing Assumptions`. An issue pinned by an older release has no such field and is still a One-off or a
+Sub-issue without the section. Whenever the section is present, a malformed or `unchecked` **Assumption** makes the
+issue raw.
+
 ## Functions
 
 ### run()

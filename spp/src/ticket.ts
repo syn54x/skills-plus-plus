@@ -17,6 +17,9 @@ export type TicketBody = {
 export type Failure = {
   /**
    * `section-present`, `verify-fenced`, `files-owned-shape`, `scenario-shape`, `one-size`, `no-placeholder`,
+   * `assumption-shape` (an **Assumption** with a part missing or out of order, an unknown kind or no source, or a line
+   * of the Assumptions section that is neither the one-line none form nor part of a bullet), `assumption-unchecked`
+   * (an Assumption whose evidence is `unchecked`; the detail quotes its claim),
    * `pin-present` or `pin-match` (the last two only from `spp lint ticket`, which reads the pin and the `--pin` file);
    * from `spp lint pr`: `link`, `section-present` (`## Ticket` or `## Laws`), `ticket-na`, `verify-sha`,
    * `verify-corrected` or `interfaces`.
@@ -99,14 +102,60 @@ const PLACEHOLDERS: [string, RegExp][] = [
   ["add appropriate", /add appropriate/i],
 ];
 
-// The mechanical half of hardening. `labels` are the issue's label names.
-export function lintTicket(body: string, labels: string[]): Failure[] {
+const KINDS = ["proven", "read", "decided", "unchecked"];
+const NONE = /^Assumptions:\s*none\b/;
+const NONE_REASON = /^Assumptions:\s*none,\s*because\s+\S/;
+
+// The form of an Assumptions section (ADR 0015), never whether a source exists or a claim is true: one failure per
+// Assumption at fault, or per line that is neither the one-line none form nor part of a bullet.
+function lintAssumptions(text: string): Failure[] {
+  const lines = text.split("\n").filter((l) => l.trim());
+  if (lines.length === 1 && NONE_REASON.test(lines[0].trim())) return [];
+  const failures: Failure[] = [];
+  const shape = (detail: string) => failures.push({ rule: "assumption-shape", detail });
+  // Each Assumption's parts in order: the claim, then each `Evidence:` or `If false:` line with its continuations.
+  const assumptions: { label: string; text: string }[][] = [];
+  for (const line of lines) {
+    const bullet = /^[-*]\s+(.*)$/.exec(line);
+    if (bullet) assumptions.push([{ label: "claim", text: bullet[1].trim() }]);
+    else if (/^\s/.test(line) && assumptions.length) {
+      const parts = assumptions[assumptions.length - 1];
+      const part = /^(Evidence|If false):\s*(.*)$/.exec(line.trim());
+      if (part) parts.push({ label: part[1], text: part[2] });
+      else parts[parts.length - 1].text += " " + line.trim();
+    } else if (NONE.test(line)) shape(`the none form must be the section's only line, as \`Assumptions: none, because <reason>\`: ${line.trim()}`);
+    else shape(`a line is neither \`Assumptions: none, because <reason>\` nor part of a bullet: ${line.trim()}`);
+  }
+  for (const parts of assumptions) {
+    const [claim, evidence, ifFalse] = parts;
+    const kind = /^([a-z]+)\b(.*)$/.exec(evidence?.text ?? "");
+    const source = kind?.[2].replace(/^[\s\p{P}]+/u, "") ?? "";
+    const wrong =
+      parts.map((p) => p.label).join() !== "claim,Evidence,If false" ? "needs the claim, then an indented `Evidence:` line, then an indented `If false:` line"
+      : !claim.text ? "has no claim"
+      : !kind || !KINDS.includes(kind[1]) ? `has evidence of no known kind; the first word after Evidence: is proven, read, decided or unchecked`
+      : kind[1] !== "unchecked" && !source ? `has ${kind[1]} evidence with no source after it`
+      : !ifFalse.text.trim() ? "says nothing after If false:"
+      : null;
+    if (wrong) shape(`"${claim.text}" ${wrong}`);
+    else if (kind![1] === "unchecked") failures.push({ rule: "assumption-unchecked", detail: `"${claim.text}" is unchecked; settle it by reading, a Proof prototype or needs-info` });
+  }
+  return failures;
+}
+
+/**
+ * The mechanical half of hardening. `labels` are the issue's label names. The Assumptions section is checked whenever
+ * it is present; `assumptionsRequired` says whether its absence fails too (the caller reads that from the trailer).
+ */
+export function lintTicket(body: string, labels: string[], assumptionsRequired = false): Failure[] {
   const t = parseTicket(body);
   const failures: Failure[] = [];
   const fail = (rule: string, detail: string) => failures.push({ rule, detail });
 
   const missing = REQUIRED.filter((name) => !section(t.sections, name));
   for (const name of missing) fail("section-present", `missing ${name}`);
+  const assumptions = section(t.sections, "Assumptions");
+  if (!assumptions && assumptionsRequired) fail("section-present", "missing Assumptions");
 
   if (!missing.includes("Verify") && t.verify === null) fail("verify-fenced", "Verify holds no fenced block");
 
@@ -124,11 +173,12 @@ export function lintTicket(body: string, labels: string[]): Failure[] {
   const sizes = labels.filter((l) => l.startsWith("size:"));
   if (sizes.length !== 1) fail("one-size", sizes.length ? `found ${sizes.join(", ")}` : "found no size:* label");
 
-  for (const name of REQUIRED) {
+  for (const name of [...REQUIRED, "Assumptions"]) {
     // Fenced blocks and code spans may quote a placeholder word; only prose counts.
     const prose = section(t.sections, name).replace(/^[ \t]*(`{3,}|~{3,})[\s\S]*?^[ \t]*\1/gm, "").replace(/`[^`\n]*`/g, "");
     for (const [label, re] of PLACEHOLDERS) if (re.test(prose)) fail("no-placeholder", `${name} contains ${label}`);
   }
+  if (assumptions) failures.push(...lintAssumptions(assumptions));
   return failures;
 }
 

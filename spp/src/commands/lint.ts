@@ -17,6 +17,17 @@
  * `pin-present`, and must still match that pin, or it fails with `pin-match`. So a ticket never hardened, or edited
  * after hardening, never reaches `ready-for-agent`, and a worker stops before running its block by hand.
  *
+ * The Assumptions section (ADR 0015) is either the one line `Assumptions: none, because <reason>` or one unindented
+ * bullet per **Assumption**: the claim on the bullet's line, then an indented `Evidence:` line whose first word is the
+ * kind (`proven`, `read`, `decided` or `unchecked`) followed, for the first three, by a source, then an indented
+ * `If false:` line with text. Any other indented line continues the part before it. Whenever the section is present,
+ * with or without `--pin`, a malformed Assumption fails with `assumption-shape` and an `unchecked` one with
+ * `assumption-unchecked`, one line per Assumption at fault; `no-placeholder` covers the section like the other six.
+ * The lint judges only the form, never whether a source exists or a claim is true. A missing or empty section fails
+ * with `section-present: missing Assumptions` on every `--pin` run, and a passing one records `assumptions: true` in
+ * the trailer beside the pin. Without `--pin` the section is required only when the trailer holds that field, so an
+ * issue pinned by an older release still passes without it until it is hardened again.
+ *
  * A `pin-match` without `--pin` also records a `contract-edited` Signal, charged to the maker of the Verify pin
  * (harden when it names none), when the issue body's last editor is trusted (ADR 0009); with `--pin` it records none.
  * It records nothing under `CI`, outside an Attended session, or when the Self-improvement mode of this checkout, or of
@@ -41,7 +52,7 @@ import { readFileSync } from "node:fs";
 import { pinCorrection } from "../corrections.ts";
 import { runGh } from "../gh.ts";
 import { type By, parseBy, UsageError } from "../markers.ts";
-import { checkPin } from "../pin.ts";
+import { ASSUMPTIONS_KEY, checkPin, progressTrailer } from "../pin.ts";
 import { savePin } from "./progress.ts";
 import { type Failure, isIssueRef, lintPr, lintTicket, parseTicket } from "../ticket.ts";
 
@@ -100,7 +111,9 @@ export async function run(args: string[]): Promise<number> {
     return 2;
   }
   const issue = JSON.parse(await runGh(["issue", "view", rest[1], "--json", "body,labels"])) as { body: string; labels: { name: string }[] };
-  const failures = lintTicket(issue.body ?? "", issue.labels.map((l) => l.name));
+  // A --pin run always requires the Assumptions section; the ready gate requires it once a pin made by this release says so.
+  const trailer = file === undefined ? await progressTrailer(rest[1]) : null;
+  const failures = lintTicket(issue.body ?? "", issue.labels.map((l) => l.name), file !== undefined || trailer?.[ASSUMPTIONS_KEY] === true);
   const block = parseTicket(issue.body ?? "").verify;
   const written = file === undefined ? undefined : parseTicket(readFileSync(file, "utf8")).verify;
   if (file !== undefined && written !== block) {
@@ -108,7 +121,7 @@ export async function run(args: string[]): Promise<number> {
   }
   if (file === undefined) {
     // The ready gate: a block never pinned, or edited since, would only stall at the worker's spp verify.
-    const refusal = await checkPin(rest[1], block);
+    const refusal = await checkPin(rest[1], block, trailer);
     if (refusal) failures.push(refusal);
   }
   const ok = failures.length === 0;
