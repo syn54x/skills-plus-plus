@@ -50,7 +50,7 @@ Reading never earns `proven`, however clear the code is. The step is done when e
 
 An Assumption goes to proof when reading the code on the base branch cannot settle it and no person's decision would: how two concurrent calls interleave, whether a rollback undoes a write. The risky shapes under *Where to look* are where these turn up.
 
-Call the Skill tool with "prototype" and take its Proof shape. You change no code in the working checkout, so build the prototype in a scratch copy of the base branch, as the deliberate break for a **Keeper** is. The prototype's pushed `prototype/<slug>` branch, its command and its two commits become the evidence. After the kind word, the `Evidence:` line names the branch, the command and both commits:
+Call the Skill tool with "prototype" and take its Proof shape, even when the two runs are already in hand: its rules decide whether a run counts as red, and only runs that meet them are evidence. You change no code in the working checkout, so build the prototype in a scratch copy of the base branch, as the deliberate break for a **Keeper** is. The prototype's pushed `prototype/<slug>` branch, its command and its two commits become the evidence. After the kind word, the `Evidence:` line names the branch, the command and both commits:
 
 ```markdown
 - Two same-second notes are ordered by arrival, so the later-posted one is the latest.
