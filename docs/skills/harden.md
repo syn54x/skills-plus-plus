@@ -2,7 +2,7 @@
 
 `harden` writes the Ticket contract into one GitHub issue: What to build, Acceptance criteria, Files owned, Interfaces, Test scenarios, Assumptions, a Verify block, and a single size label. The Assumptions are the claims the design rests on, each with its evidence and what breaks if it is false. After it runs, a worker who reads only that issue can build it.
 
-It writes from the repository, not from the plan. Before a section goes into the issue, `harden` checks it against the code, because the plan is usually where a wrong file list or an unrunnable command comes from. Then `spp lint ticket --pin <file>` checks the result mechanically and, when it passes, pins the Verify block `harden` wrote in that file. It ends in one of two states: the lint prints `ok` and the block is pinned, or the issue is labelled `needs-info` with a comment saying what a person still has to decide. An Assumption that is still open, one that neither the code nor a person's answer has settled, always ends the run in `needs-info`.
+It writes from the repository, not from the plan. Before a section goes into the issue, `harden` checks it against the code, because the plan is usually where a wrong file list or an unrunnable command comes from. Then `spp lint ticket --pin <file>` checks the result mechanically and, when it passes, pins the Verify block `harden` wrote in that file. It ends in one of two states: the lint prints `ok` and the block is pinned, or the issue is labelled `needs-info` with a comment saying what a person still has to decide. An Assumption that reading the code cannot settle, such as how two concurrent calls interleave, is run as a [Proof prototype](prototype.md): a test that fails without the proposed change and passes with it, on a pushed `prototype/<slug>` branch the contract cites. Without a shell nothing can be run, so that Assumption stays open. An Assumption that is still open, one that neither the code, a proof nor a person's answer has settled, always ends the run in `needs-info`.
 
 ## When to reach for it
 
@@ -22,7 +22,7 @@ Type `/harden <N>`, or the agent starts it when a task fits. Most runs happen in
 
 | The worker's question | Sections | Checked against the code by |
 | --- | --- | --- |
-| What am I making? | What to build, Acceptance criteria, Assumptions, size | each criterion being false before the work starts, except one marked as already covered; each Assumption settled by reading the code or by a person's answer |
+| What am I making? | What to build, Acceptance criteria, Assumptions, size | each criterion being false before the work starts, except one marked as already covered; each Assumption settled by reading the code, by a Proof prototype or by a person's answer |
 | Which files are mine? | Files owned | output pins, callers of changed signatures, ADR placement |
 | What do my neighbours call things? | Interfaces | codebase-design, when a module is new or reshaped |
 | How do I know I am finished? | Test scenarios, Verify | the Necessity check, scenario data exists, Verify resolves and passes on the base branch |
@@ -50,7 +50,8 @@ Only one that runs tests the issue will add. Every other command, such as a lint
 ## It's working if
 
 - `spp lint ticket <N> --pin <file>` prints `ok` and the progress comment shows a **Verify pin** line, or the issue carries `needs-info` and a **Still open** comment.
-- Every Assumption in a ready issue cites a place in the code or quotes a person.
+- Every Assumption in a ready issue cites a place in the code, a Proof prototype or a person's words.
+- Every `proven` Assumption names a pushed `prototype/<slug>` branch, and a Test scenario line cites the same branch.
 - Workers' pull requests never report a corrected Verify block.
 - No pull request edits a file outside its Files owned to make a test or a caller pass.
 - Each Test scenario reads as something done and what it caused.
