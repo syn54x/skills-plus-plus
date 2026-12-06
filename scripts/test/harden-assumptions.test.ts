@@ -31,3 +31,12 @@ describe("harden's Assumptions examples pass the ticket lint", () => {
     assert.deepEqual(lintTicket(contract(`## Assumptions\n\n${line}`), labels, true), []);
   });
 });
+
+// Review of #512: an example that copies an eval case's answer lets the plugin arm pass by quoting the skill, so the
+// case stops showing that harden applies the rule to an issue it has not seen. Each pattern is one case's answer.
+test("harden's skill text quotes no harden eval case's answer", () => {
+  const text = reference + readFileSync(join(root, "skills", "harden", "SKILL.md"), "utf8");
+  for (const answer of [/stored once/i, /imports? started at once/i, /status before (every|each) step/i]) {
+    assert.doesNotMatch(text, answer);
+  }
+});

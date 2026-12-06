@@ -48,7 +48,7 @@ Reading never earns `proven`, however clear the code is. The step is done when e
 
 ## Mechanism or outcome
 
-A mechanism is the means by which a fix works (a lock taken, a statement issued, a call reordered), as opposed to what its user observes afterwards. What to build and the Acceptance criteria name a mechanism only when a `proven` Assumption backs it. Otherwise they state the outcome: "two imports started at once leave each row stored once", never "take a lock before the import". The plan's proposed means may be mentioned as a suggestion the worker is free to drop.
+A mechanism is the means by which a fix works (a lock taken, a statement issued, a call reordered), as opposed to what its user observes afterwards. What to build and the Acceptance criteria name a mechanism only when a `proven` Assumption backs it. Otherwise they state the outcome: "`report --since 2026-01-01` lists only entries on or after that date", never "filter the entries in the SQL query that loads them". The plan's proposed means may be mentioned as a suggestion the worker is free to drop.
 
 Once the outcome replaces the mechanism, the claim that the mechanism works leaves the list, because the contract no longer rests on it. Files owned and Interfaces still name files and shapes.
 
