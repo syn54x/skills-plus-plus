@@ -51,10 +51,10 @@ The usage text `spp signal --help` prints.
 ### SIGNAL\_CATEGORIES
 
 ```ts
-const SIGNAL_CATEGORIES: readonly ["verify-unrunnable", "contract-gap", "missed-edge", "undeclared-deviation", "brief-gap", "fix-round", "law-told", "law-not-told", "human-needed", "panel-noise", "panel-gap", "hook-wrong", "driver-failed", "step-unclear", "other", "fix-regression", "contract-edited", "wish", "escaped-defect"];
+const SIGNAL_CATEGORIES: readonly ["verify-unrunnable", "contract-gap", "missed-edge", "undeclared-deviation", "brief-gap", "fix-round", "law-told", "law-not-told", "human-needed", "panel-noise", "panel-gap", "hook-wrong", "driver-failed", "step-unclear", "other", "fix-regression", "contract-edited", "wish", "escaped-defect", "false-assumption"];
 ```
 
-The categories a Signal may carry: the 15 of `skills/close-epic/FEEDBACK.md`, then the four the Signal sources add.
+The categories a Signal may carry: the 15 of `skills/close-epic/FEEDBACK.md`, then the five the Signal sources add.
 
 ## Type Aliases
 

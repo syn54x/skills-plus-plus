@@ -127,6 +127,27 @@ describe("happy path", () => {
     assert.deepEqual(signals().map((s) => [s.category, s.skill]), [["missed-edge", "harden"]]);
   });
 
+  test("needs-info with a reason starting false assumption: records a false-assumption charged to harden, step empty", async () => {
+    const reason = "false assumption: only ROLLBACK undoes a SET: COMMIT undid it too";
+    const got: Signal[] = [];
+    for (const data of [{ verifyPinBy: maker("triage", "re-pin", "2.3.0") }, { verifyPin: "a".repeat(64) }]) {
+      // A log of its own per run, since the log drops a Signal it already holds and both runs give one evidence.
+      state = process.env.XDG_STATE_HOME = mkdtempSync(join(tmpdir(), "spp-corrections-state-"));
+      const r = await runCase("hand-back", handBackCase("needs-info", reason, data));
+      assert.equal(r.code, 0, r.stderr);
+      const argv = r.writes.flatMap((w) => (w as { argv: string[] }).argv).join(" ");
+      assert.match(argv, /--add-label needs-info/);
+      assert.match(argv, /--remove-label ready-for-agent/);
+      assert.match(argv, /--remove-label claimed/);
+      got.push(...signals());
+    }
+    assert.deepEqual(got.map((s) => [s.category, s.skill, s.step, s.version]), [
+      ["false-assumption", "harden", "", "2.3.0"],
+      ["false-assumption", "harden", "", VERSION],
+    ]);
+    for (const s of got) assert.ok(s.evidence.endsWith(`needs-info: ${reason}`), s.evidence);
+  });
+
   test("a deviation leading with an issue URL records a contract-edited charged to that issue's verifyPinBy", async () => {
     const text = `${ISSUE}: f(a) -> f(a, b)`;
     const r = await runCase("plan", deviationCase(text));
@@ -192,6 +213,14 @@ describe("edge cases", () => {
       assert.equal(r.code, 0, r.stderr);
     }
     assert.deepEqual(signals(), []);
+  });
+
+  test("a reason starting false assumption: on blocked and ready-for-human records what those routes record", async () => {
+    for (const route of ["blocked", "ready-for-human"]) {
+      const r = await runCase("hand-back", handBackCase(route, "false assumption: x", { by: maker("implement-issue"), verifyPinBy: maker("harden") }));
+      assert.equal(r.code, 0, r.stderr);
+    }
+    assert.deepEqual(signals().map((s) => s.category), ["missed-edge", "human-needed"]);
   });
 
   test("a trailer with no verifyPinBy charges harden, step empty, at the running version", async () => {
