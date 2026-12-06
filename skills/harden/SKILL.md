@@ -15,7 +15,7 @@ The examples below follow one issue: adding a `--since <date>` flag to a CLI's `
 ## Inputs
 
 - **The issue**, a number or URL. From to-tickets it is a fresh Sub-issue whose parent and blocked-by edges already exist; from triage it is the filed issue.
-- **The intent**: the approved slice and its Epic, or for a One-off the issue's own text and what triage found.
+- **The intent**: the approved slice, its Epic and the Epic Assumptions to-tickets hands it; for a One-off its text and what triage found.
 - **A requested change**, on a repeat call: a narrowing the user approved, an Interface to correct, two slices folded into one.
 
 Read `GLOSSARY.md` and the Laws line's documents first; the body speaks their terms. Leave the body's existing text in place (a report, `## Parent`, `## Blocked by`) and put the contract under it, overwriting any earlier draft of the same heading.
