@@ -36,7 +36,7 @@ Send the person the list, each point with the behaviours it covers and your reco
 
 ## 4. Write the body
 
-Read [`EPIC-TEMPLATE.md`](EPIC-TEMPLATE.md) and fill each section from the conversation. Nothing goes in that the person did not say or the code and docs did not show. A thin section stays thin. An invented story to fill space is a defect.
+Read [`EPIC-TEMPLATE.md`](EPIC-TEMPLATE.md). First collect the `Rests on:` lines of the conversation whose option the plan kept; they are the source of the Assumptions section. Then fill each section from the conversation. Nothing goes in that the person did not say or the code and docs did not show. A thin section stays thin. An invented story to fill space is a defect.
 
 Done when every section of the template has a heading and either content or a line saying none.
 

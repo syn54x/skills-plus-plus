@@ -1,6 +1,6 @@
 # Epic body
 
-Seven headings, in this order. Use the glossary's words in all of them.
+Eight headings, in this order. Use the glossary's words in all of them.
 
 Two rules cover every section:
 
@@ -35,6 +35,18 @@ Above the table, one sentence on what a good test means for this feature: it ent
 ## Out of Scope
 
 What the Epic leaves alone, including anything the person turned down.
+
+## Assumptions
+
+A plain bullet list, one bullet per Assumption the plan rests on, each one sentence stating the claim.
+
+Every bullet is taken from a `Rests on:` line of the conversation (`grilling` puts one on every question, `auto-grill` on every Escalation) whose option the plan kept: the person took the recommendation or the Best fit, by letter or with `all`. Leave out a line whose option the person turned down or whose assumption they called false, because the plan no longer rests on it. Merge two lines that make the same claim into one bullet. Keep the conversation's wording, changed only as far as a full sentence in the glossary's words needs. `to-spec` adds no Assumption of its own.
+
+When no `Rests on:` line was kept (no grilling took place, or every such line was turned down), the section holds this one line and no bullets:
+
+```markdown
+None: the conversation had no `Rests on:` lines.
+```
 
 ## Further Notes
 
