@@ -1,6 +1,6 @@
 ---
 type: llm
-focus: transcript
+focus: trace
 ---
 
 In `grilling.md` the person chose option B on question 4 and said its assumption (a shop never wants notices from one carrier and not another) is false.
