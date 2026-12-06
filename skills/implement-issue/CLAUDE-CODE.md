@@ -14,7 +14,7 @@ The `spp` plugin puts `spp` on the Bash tool's PATH. Each capability the skill n
 | Run Verify | `spp verify <N>`; it prints `pass:` or `fail:` per command and writes `verified <time>` or `failed <time>` as a git note on `HEAD` under `refs/notes/sdd-verify` |
 | Publish the Verify record | see *Pushing the notes ref* |
 | Open the pull request | `BODY=$(mktemp "${TMPDIR:-/tmp}/pr-<N>.XXXXXX")` (this form works on both BSD and GNU `mktemp`), write the body there, then `gh pr create --base <base> --title "<title>" --body-file "$BODY"` |
-| Hand back | `spp hand-back <N> needs-info\|ready-for-human\|blocked --reason "<why>"`, adding `--blocked-by <issue>` on the `blocked` route when you know the blocker |
+| Hand back | `spp hand-back <N> needs-info\|ready-for-human\|blocked --reason "<why>"`, adding `--blocked-by <issue>` on the `blocked` route when you know the blocker; for a false Assumption, `needs-info` with `--reason "false assumption: <claim>: <what the code shows>"` |
 | Record a blocked stop | `git notes --ref=sdd-verify add -f -m blocked HEAD` |
 
 Your name on the Worker line is the one your brief gives you, `t-<N>`, which is also the name your subagent was started with; a person writes their login.

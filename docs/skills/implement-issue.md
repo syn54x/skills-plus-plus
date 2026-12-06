@@ -21,6 +21,8 @@ Type `/implement-issue <N>`, or the agent starts it when a task fits: a brief ha
 
 A worker sees nothing but its brief and the issue. That narrowness is what lets several run at once: each owns a disjoint set of files, codes against interfaces the issue spelled out, and records everything in GitHub. When a worker cannot finish, it hands the issue back with a route (`needs-info`, `ready-for-human` or `blocked`) and a reason, which also clears its claim, so the issue never sits held by a worker that has stopped.
 
+If the code shows that one of the contract's **Assumption**s is false, the worker stops rather than build around it. It makes a **Hand-back** to `needs-info` with a reason that starts `false assumption:` and names the claim, and spp counts that as a `false-assumption` Signal against hardening, the step that wrote the claim.
+
 The pull request body is written with [pr](pr.md), and its Ticket, Laws, Interfaces and Verify sections are claims that the review gate checks line by line against the diff.
 
 Before it reports, the worker runs `spp lint pr <PR>`, which fails on a missing `Closes` or `Refs` line, Ticket or Laws section, Verify line on the head commit, `Verify block corrected:` line or `Interfaces changed:` line, so the body is fixed before the gate reads it. Whether a claim is true stays with the gate.
