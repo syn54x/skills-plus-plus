@@ -16,7 +16,7 @@
  * @module
  */
 import { runGh } from "../gh.ts";
-import { ASSUMPTIONS_KEY, checkPin, progressTrailer } from "../pin.ts";
+import { assumptionsRequired, checkPin, progressTrailer } from "../pin.ts";
 import { isIssueRef, lintTicket, parseTicket } from "../ticket.ts";
 
 /** What an issue is: the `--json` shape of `spp kind`. */
@@ -68,7 +68,7 @@ export async function run(args: string[]): Promise<number> {
   };
   // Read before the lint, which needs the trailer's word on whether the Assumptions section is required.
   const trailer = issue.subIssuesSummary.total === 0 ? await progressTrailer(rest[0]) : null;
-  const failures = lintTicket(issue.body ?? "", issue.labels.map((l) => l.name), trailer?.[ASSUMPTIONS_KEY] === true);
+  const failures = lintTicket(issue.body ?? "", issue.labels.map((l) => l.name), assumptionsRequired(trailer));
   // The ready gate's pin check: a block never pinned, or edited since, is no longer hardened.
   const pin = issue.subIssuesSummary.total === 0 && failures.length === 0 ? await checkPin(rest[0], parseTicket(issue.body ?? "").verify, trailer) : null;
   const result: Kind =

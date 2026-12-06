@@ -15,14 +15,18 @@ const hash = (block: string) => createHash("sha256").update(block).digest("hex")
 /** The skill a pin is charged to when `--by` names no other. */
 export const PIN_MAKER = "harden";
 
-/**
- * The progress trailer field a passing `--pin` run sets beside the pin (ADR 0015): from then on the issue's Assumptions
- * section is required. A pin written by an older release lacks it, so that contract still passes without the section.
- */
-export const ASSUMPTIONS_KEY = "assumptions";
+// The progress trailer field a passing `--pin` run sets beside the pin (ADR 0015).
+const ASSUMPTIONS_KEY = "assumptions";
 
 /** The progress trailer fields that pin `block`, made by `maker` (the write's `by`), which later writes keep. */
 export const pinFields = (block: string, maker: Data): Data => ({ [PIN_KEY]: hash(block), [ASSUMPTIONS_KEY]: true, [`${PIN_KEY}By`]: maker });
+
+/**
+ * Whether the ready gate requires the issue's Assumptions section, given its progress `trailer` (ADR 0015): only once a
+ * pin written by {@link pinFields} says so. A pin written by an older release lacks the field, so that contract still
+ * passes without the section.
+ */
+export const assumptionsRequired = (trailer: Data | null): boolean => trailer?.[ASSUMPTIONS_KEY] === true;
 
 /** The trailer of the issue's trusted progress comment, or null when it has none. */
 export async function progressTrailer(issue: string): Promise<Data | null> {
