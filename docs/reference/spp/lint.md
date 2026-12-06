@@ -16,6 +16,17 @@ run it, the issue's Verify block must carry a pin from a trusted progress commen
 `pin-present`, and must still match that pin, or it fails with `pin-match`. So a ticket never hardened, or edited
 after hardening, never reaches `ready-for-agent`, and a worker stops before running its block by hand.
 
+The Assumptions section (ADR 0015) is either the one line `Assumptions: none, because <reason>` or one unindented
+bullet per **Assumption**: the claim on the bullet's line, then an indented `Evidence:` line whose first word is the
+kind (`proven`, `read`, `decided` or `unchecked`) followed, for the first three, by a source, then an indented
+`If false:` line with text. Any other indented line continues the part before it. Whenever the section is present,
+with or without `--pin`, a malformed Assumption fails with `assumption-shape` and an `unchecked` one with
+`assumption-unchecked`, one line per Assumption at fault; `no-placeholder` covers the section like the other six.
+The lint judges only the form, never whether a source exists or a claim is true. A missing or empty section fails
+with `section-present: missing Assumptions` on every `--pin` run, and a passing one records `assumptions: true` in
+the trailer beside the pin. Without `--pin` the section is required only when the trailer holds that field, so an
+issue pinned by an older release still passes without it until it is hardened again.
+
 A `pin-match` without `--pin` also records a `contract-edited` Signal, charged to the maker of the Verify pin
 (harden when it names none), when the issue body's last editor is trusted (ADR 0009); with `--pin` it records none.
 It records nothing under `CI`, outside an Attended session, or when the Self-improvement mode of this checkout, or of
@@ -115,5 +126,5 @@ One ticket-lint rule a body breaks.
 
 | Property | Type | Description |
 | ------ | ------ | ------ |
-| <a id="property-rule"></a> `rule` | `string` | `section-present`, `verify-fenced`, `files-owned-shape`, `scenario-shape`, `one-size`, `no-placeholder`, `pin-present` or `pin-match` (the last two only from `spp lint ticket`, which reads the pin and the `--pin` file); from `spp lint pr`: `link`, `section-present` (`## Ticket` or `## Laws`), `ticket-na`, `verify-sha`, `verify-corrected` or `interfaces`. |
+| <a id="property-rule"></a> `rule` | `string` | `section-present`, `verify-fenced`, `files-owned-shape`, `scenario-shape`, `one-size`, `no-placeholder`, `assumption-shape` (an **Assumption** with a part missing or out of order, an unknown kind or no source, or a line of the Assumptions section that is neither the one-line none form nor part of a bullet), `assumption-unchecked` (an Assumption whose evidence is `unchecked`; the detail quotes its claim), `pin-present` or `pin-match` (the last two only from `spp lint ticket`, which reads the pin and the `--pin` file); from `spp lint pr`: `link`, `section-present` (`## Ticket` or `## Laws`), `ticket-na`, `verify-sha`, `verify-corrected` or `interfaces`. |
 | <a id="property-detail"></a> `detail` | `string` | What is wrong, in a sentence. |
