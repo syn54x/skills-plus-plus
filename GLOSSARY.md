@@ -34,7 +34,15 @@ One tracer-bullet slice of an **Epic**, linked to it natively with parent and bl
 An **Issue** with no **Epic** that triage has hardened to carry the **Ticket contract**, so `/build` can take it directly.
 
 **Ticket contract**:
-The sections a buildable issue carries: What to build, Acceptance criteria, Files owned (Create, Modify, Test), Interfaces (Consumes, Produces), Test scenarios, a **Verify block**, and one size label.
+The sections a buildable issue carries: What to build, Acceptance criteria, Files owned (Create, Modify, Test), Interfaces (Consumes, Produces), Test scenarios, **Assumptions**, a **Verify block**, and one size label.
+
+**Assumption**:
+A claim that must be true for a **Ticket contract**'s design to work, written with its evidence and what breaks if it is false. An issue with an unchecked one is not buildable.
+_Avoid_: risk, premise, precondition
+
+**Proof prototype**:
+A throwaway run that settles an **Assumption**: one command that is red without the proposed change and green with it, kept on a branch that never merges.
+_Avoid_: spike, proof of concept
 
 **Harden**:
 Writing the **Ticket contract** into one issue. One model-invoked skill, `harden`, does it for both `to-tickets` (once per slice) and triage (once); `spp lint ticket` is its mechanical gate.
