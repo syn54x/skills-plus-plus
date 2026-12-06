@@ -2,7 +2,9 @@
 
 `to-tickets` splits an Epic into Sub-issues on GitHub. Each Sub-issue is a vertical slice, linked to the Epic as its parent, with native blocked-by edges to the slices it needs and the full Ticket contract in its body. The Epic gets a single plan comment that lays them out in layers.
 
-It decides the breakdown and leaves each Sub-issue's contents to [harden](harden.md). `to-tickets` picks the slices and their edges, gets your approval, creates the issues, and calls `harden` once for each. What it adds is the view across all of them: two Sub-issues that would lock the same file, a name one consumes that its blockers never produce, a requirement from the Epic that shrank on the way into a Sub-issue, a value one Sub-issue works out from another module's output when that module could hand it over, and a Verify block that runs a file another Sub-issue moves or removes. In that last case the moving Sub-issue goes first and the other's Verify block is rewritten for the new path.
+It decides the breakdown and leaves each Sub-issue's contents to [harden](harden.md). `to-tickets` picks the slices and their edges, gets your approval, creates the issues, and calls `harden` once for each. What it adds is the view across all of them: two Sub-issues that would lock the same file, a name one consumes that its blockers never produce, a requirement from the Epic that shrank on the way into a Sub-issue, a value one Sub-issue works out from another module's output when that module could hand it over, a Verify block that runs a file another Sub-issue moves or removes, and an Assumption from the Epic that no Sub-issue carries. In the Verify block case the moving Sub-issue goes first and the other's Verify block is rewritten for the new path.
+
+Each Assumption the Epic lists goes to the Sub-issue whose slice rests on it, and you see where each one goes when you approve the slices. An Assumption about the point where two Sub-issues meet, such as the shape of a route one serves and the other reads, goes to both, and `harden` proves it once with a Proof prototype before either is released, so neither waits for the other to merge.
 
 ## When to reach for it
 
@@ -29,11 +31,11 @@ When one change breaks every reader at once, such as renaming the field that the
 
 ## From approval to plan
 
-1. You approve a numbered list of slices, each with its blockers and what you will see working.
+1. You approve a numbered list of slices, each with its blockers, what you will see working, and the Epic's Assumptions it rests on.
 2. The Epic gets `needs-plan`.
 3. The Sub-issues are created with every blocker first, carrying native parent and blocked-by edges.
-4. `harden` writes each contract and its size.
-5. The set is checked as a whole: shared file locks, Consumes against Produces, requirements against the Epic, values worked out twice (one Sub-issue deriving what another module already holds), and Verify blocks that name a path another Sub-issue moves (the mover goes first, or the Verify line stops naming that path).
+4. `harden` writes each contract and its size, and receives the Assumptions its slice rests on. An Assumption two Sub-issues share is proven once, on the side that produces the interface, and the other side cites the same Proof prototype.
+5. The set is checked as a whole: shared file locks, Consumes against Produces, requirements against the Epic, values worked out twice (one Sub-issue deriving what another module already holds), Verify blocks that name a path another Sub-issue moves (the mover goes first, or the Verify line stops naming that path), and every Epic Assumption carried by its Sub-issue, with both sides of a shared one citing the same proof.
 6. Clean Sub-issues get `ready-for-agent`, `spp plan` pins the plan, and `needs-plan` comes off the Epic.
 
 ## Common questions
@@ -62,4 +64,5 @@ Yes. Only `ready-for-agent` Sub-issues join the Ready queue, so the build takes 
 - The Epic has one plan comment and carries neither `needs-plan` nor `ready-for-agent`.
 - Every Sub-issue is a native child of the Epic, and its blockers show as native edges.
 - `spp lint ticket` prints `ok` on every `ready-for-agent` Sub-issue.
+- Every Assumption in the Epic shows up in a Sub-issue's Assumptions, and the two Sub-issues on either side of a shared one cite the same Proof prototype branch.
 - Every narrowing you agreed to shows up both as a `Narrows:` line and as a Narrowed line on the plan.

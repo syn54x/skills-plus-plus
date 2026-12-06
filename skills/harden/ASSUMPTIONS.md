@@ -8,6 +8,8 @@ An **Assumption** is a claim that must be true for the contract's design to work
 
 Look first at the risky shapes: ordering or concurrency, cancellation, rollback, state shared across sessions or checkouts, an upgrade path. They are where a wrong guess costs most, and they are a place to look, never a filter. A claim of any shape that the design rests on is listed.
 
+An Assumption `to-tickets` hands down with the slice is always listed, in the Epic's words, and settled like any other, never dropped.
+
 For `report --since <date>`: the design assumes `loadEntries` returns entries with a parsed date to compare against. If it returned raw strings, the filter would compare text.
 
 The step is done when every claim the contract's sections rest on has a line in the list.
@@ -65,6 +67,8 @@ The proving test becomes one Test scenario line, in the usual `<action> → <res
 ```
 
 The path where the worker will write that test joins Files owned as a `Test:` entry, and the Verify block runs it. The line skips the **Necessity check**: it was seen red on the base branch. The change that turned the command green is the mechanism What to build may now name, by the rule under *Mechanism or outcome*.
+
+**A seam Assumption** is one the caller hands down with the far-side Sub-issue named: two Sub-issues meet at it, one producing an interface and the other consuming it. It is settled by one Proof prototype whose test drives the seam end to end with the far side stubbed. On the producing side, the contract carries the `proven` Evidence line and the Test scenario line ending ``; proven by `prototype/<slug>` ``, and Files owned holds that test's path. On the consuming side, the caller hands over the producing side's Evidence line: copy it unchanged, run no second proof, and add no Test scenario line, because the producing side owns the test.
 
 A proof whose command stays red with the change in place shows the claim is false. Change the design so it no longer rests on the claim and list the Assumptions again; when no design you can choose holds, leave the Assumption `unchecked`.
 
