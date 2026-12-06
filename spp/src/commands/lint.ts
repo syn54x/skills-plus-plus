@@ -41,7 +41,7 @@ import { readFileSync } from "node:fs";
 import { pinCorrection } from "../corrections.ts";
 import { runGh } from "../gh.ts";
 import { type By, parseBy, UsageError } from "../markers.ts";
-import { checkPin } from "../pin.ts";
+import { ASSUMPTIONS_KEY, checkPin, progressTrailer } from "../pin.ts";
 import { savePin } from "./progress.ts";
 import { type Failure, isIssueRef, lintPr, lintTicket, parseTicket } from "../ticket.ts";
 
@@ -100,7 +100,9 @@ export async function run(args: string[]): Promise<number> {
     return 2;
   }
   const issue = JSON.parse(await runGh(["issue", "view", rest[1], "--json", "body,labels"])) as { body: string; labels: { name: string }[] };
-  const failures = lintTicket(issue.body ?? "", issue.labels.map((l) => l.name));
+  // A --pin run always requires the Assumptions section; the ready gate requires it once a pin made by this release says so.
+  const trailer = file === undefined ? await progressTrailer(rest[1]) : null;
+  const failures = lintTicket(issue.body ?? "", issue.labels.map((l) => l.name), file !== undefined || trailer?.[ASSUMPTIONS_KEY] === true);
   const block = parseTicket(issue.body ?? "").verify;
   const written = file === undefined ? undefined : parseTicket(readFileSync(file, "utf8")).verify;
   if (file !== undefined && written !== block) {
@@ -108,7 +110,7 @@ export async function run(args: string[]): Promise<number> {
   }
   if (file === undefined) {
     // The ready gate: a block never pinned, or edited since, would only stall at the worker's spp verify.
-    const refusal = await checkPin(rest[1], block);
+    const refusal = await checkPin(rest[1], block, trailer);
     if (refusal) failures.push(refusal);
   }
   const ok = failures.length === 0;
