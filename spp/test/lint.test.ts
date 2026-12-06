@@ -101,8 +101,32 @@ describe("--pin <body-file>", () => {
     return dir;
   }
 
+  // ADR 0015: the hardened fixture's body, an old contract, with `section` as its Assumptions section.
+  const FETCHED = JSON.parse(readFileSync(join(fixture("hardened"), "gh.json"), "utf8"))["issue view 12 --json body,labels"].stdout.body as string;
+  const withAssumptions = (section: string) => `${FETCHED}\n## Assumptions\n\n${section}\n`;
+  const THREE = [
+    "- Every test run takes the schema lock,",
+    "  even one started with --parallel.",
+    "  Evidence: proven, test/lock.test.ts::two runs never migrate at once",
+    "  If false: two runs migrate the same schema at once.",
+    "- savePin keeps every stored progress field.",
+    "  Evidence: read, spp/src/commands/progress.ts:66",
+    "  If false: a pin erases the worker's state.",
+    "- Contracts pinned before the release stay buildable.",
+    '  Evidence: decided, "contracts pinned before the release stay buildable"',
+    "  If false: every open issue turns raw at once.",
+  ].join("\n");
+  // pinCase with `body` as both the issue's body and the file the agent wrote.
+  function bodyCase(body: string, comments = "", args?: string): string {
+    const dir = pinCase("hardened", comments, body, args);
+    const gh = JSON.parse(readFileSync(join(dir, "gh.json"), "utf8"));
+    gh["issue view 12 --json body,labels"].stdout.body = body;
+    writeFileSync(join(dir, "gh.json"), JSON.stringify(gh));
+    return dir;
+  }
+
   test("a passing ticket pins the sha256 of its Verify block in a new progress comment's trailer", async () => {
-    const r = await runCase("lint", pinCase("hardened"));
+    const r = await runCase("lint", bodyCase(withAssumptions(THREE)));
     assert.equal(r.code, 0, r.stderr);
     assert.equal(r.stdout, "ok\n");
     const writes = r.writes as Write[];
@@ -110,22 +134,22 @@ describe("--pin <body-file>", () => {
     assert.deepEqual(writes[0].argv.slice(0, 4), ["api", "-X", "POST", "repos/{owner}/{repo}/issues/12/comments"]);
     const pin = createHash("sha256").update("npm ci\nnode --test test/greet.test.ts").digest("hex");
     const harden = { skill: "harden", version: VERSION };
-    assert.deepEqual(readTrailer(body(writes[0])), { verifyPin: pin, verifyPinBy: harden, by: harden });
+    assert.deepEqual(readTrailer(body(writes[0])), { verifyPin: pin, assumptions: true, verifyPinBy: harden, by: harden });
     assert.match(body(writes[0]), /^<!-- sdd-progress -->\n\*\*Verify pin:\*\* `[0-9a-f]{12}`\n/);
   });
 
   test("an existing progress comment keeps its fields and gains the pin", async () => {
     const old = { status: "handed-back", worker: "w", branch: "", pr: null, verify: { state: "not-run", sha: "" }, route: "needs-info", reason: "r", notes: "" };
     const row = JSON.stringify([5, `<!-- sdd-progress -->\n<!-- sdd-data: ${Buffer.from(JSON.stringify(old)).toString("base64")} -->`, "maint", "OWNER"]) + "\n";
-    const r = await runCase("lint", pinCase("hardened", row));
+    const r = await runCase("lint", bodyCase(withAssumptions(THREE), row));
     assert.equal(r.code, 0, r.stderr);
     const writes = r.writes as Write[];
     assert.deepEqual(writes[0].argv.slice(0, 4), ["api", "-X", "PATCH", "repos/{owner}/{repo}/issues/comments/5"]);
-    assert.deepEqual(Object.keys(readTrailer(body(writes[0]))!), [...Object.keys(old), "verifyPin", "verifyPinBy", "by"]);
+    assert.deepEqual(Object.keys(readTrailer(body(writes[0]))!), [...Object.keys(old), "verifyPin", "assumptions", "verifyPinBy", "by"]);
   });
 
   test("--by \"triage re-pin\" records the pin as triage's, step re-pin", async () => {
-    const r = await runCase("lint", pinCase("hardened", "", undefined, "ticket\n12\n--pin\nbody.md\n--by\ntriage re-pin\n"));
+    const r = await runCase("lint", bodyCase(withAssumptions(THREE), "", "ticket\n12\n--pin\nbody.md\n--by\ntriage re-pin\n"));
     assert.equal(r.code, 0, r.stderr);
     assert.deepEqual(readTrailer(body((r.writes as Write[])[0]))?.verifyPinBy, { skill: "triage", version: VERSION, step: "re-pin" });
   });
@@ -159,6 +183,92 @@ describe("--pin <body-file>", () => {
     const r = await runCase("lint", pinCase("placeholder"));
     assert.equal(r.code, 1);
     assert.deepEqual(r.writes, []);
+  });
+
+  describe("the Assumptions section (ADR 0015)", () => {
+    const PIN = createHash("sha256").update("npm ci\nnode --test test/greet.test.ts").digest("hex");
+    const pinned = (data: Record<string, unknown>) =>
+      JSON.stringify([5, `<!-- sdd-progress -->\n<!-- sdd-data: ${Buffer.from(JSON.stringify({ verifyPin: PIN, ...data })).toString("base64")} -->`, "maint", "OWNER"]) + "\n";
+
+    test("three well-formed Assumptions, proven, read and decided, one claim wrapping, pass and pin assumptions: true beside verifyPin", async () => {
+      const r = await runCase("lint", bodyCase(withAssumptions(THREE)));
+      assert.equal(r.code, 0, r.stdout + r.stderr);
+      assert.equal(r.stdout, "ok\n");
+      const data = readTrailer(body((r.writes as Write[])[0]))!;
+      assert.equal(data.assumptions, true);
+      assert.equal(typeof data.verifyPin, "string");
+    });
+
+    test("Assumptions: none, because <reason> passes with --pin and without it", async () => {
+      const none = withAssumptions("Assumptions: none, because the change is a rename");
+      const r = await runCase("lint", bodyCase(none));
+      assert.equal(r.code, 0, r.stdout + r.stderr);
+      assert.equal(r.stdout, "ok\n");
+      const plain = await runCase("lint", bodyCase(none, pinned({ assumptions: true }), "ticket\n12\n"));
+      assert.equal(plain.code, 0, plain.stdout + plain.stderr);
+      assert.equal(plain.stdout, "ok\n");
+    });
+
+    test("--pin on a body with no Assumptions section exits 1 with section-present: missing Assumptions and writes nothing", async () => {
+      const r = await runCase("lint", pinCase("hardened"));
+      assert.equal(r.code, 1);
+      assert.equal(r.stdout, "section-present: missing Assumptions\n");
+      assert.deepEqual(r.writes, []);
+    });
+
+    test("each malformed section exits 1 with one assumption-shape line", async () => {
+      const malformed = {
+        "no Evidence line": "- A claim.\n  If false: it breaks.",
+        "the kind guessed": "- A claim.\n  Evidence: guessed, a hunch\n  If false: it breaks.",
+        "read with no source": "- A claim.\n  Evidence: read\n  If false: it breaks.",
+        "no If false line": "- A claim.\n  Evidence: read, spp/src/pin.ts:30",
+        "If false with no text": "- A claim.\n  Evidence: read, spp/src/pin.ts:30\n  If false:",
+        "If false before Evidence": "- A claim.\n  If false: it breaks.\n  Evidence: read, spp/src/pin.ts:30",
+        "none with no reason": "Assumptions: none",
+        "a line of prose": "Some prose that is no bullet.\n- A claim.\n  Evidence: read, spp/src/pin.ts:30\n  If false: it breaks.",
+      };
+      for (const [name, section] of Object.entries(malformed)) {
+        const r = await runCase("lint", bodyCase(withAssumptions(section)));
+        assert.equal(r.code, 1, name);
+        assert.match(r.stdout, /^assumption-shape: .+\n$/, name);
+        assert.deepEqual(r.writes, [], name);
+      }
+    });
+
+    test("one decided and one unchecked Assumption exit 1 with one assumption-unchecked line quoting the claim, and write nothing", async () => {
+      const section = [
+        "- The lock is per schema.",
+        '  Evidence: decided, "one lock per schema"',
+        "  If false: runs wait on each other.",
+        "- Every runner sets SPP_CASE.",
+        "  Evidence: unchecked",
+        "  If false: the stub reads the wrong case.",
+      ].join("\n");
+      const r = await runCase("lint", bodyCase(withAssumptions(section)));
+      assert.equal(r.code, 1);
+      assert.match(r.stdout, /^assumption-unchecked: .*"Every runner sets SPP_CASE\."/);
+      assert.equal(r.stdout.trimEnd().split("\n").length, 1);
+      assert.deepEqual(r.writes, []);
+    });
+
+    test("without --pin, a trailer holding assumptions: true and a body with no section exits 1 with section-present: missing Assumptions", async () => {
+      const r = await runCase("lint", pinCase("hardened", pinned({ assumptions: true }), undefined, "ticket\n12\n"));
+      assert.equal(r.code, 1);
+      assert.equal(r.stdout, "section-present: missing Assumptions\n");
+      assert.deepEqual(r.writes, []);
+    });
+
+    test("without --pin, an issue pinned without the field whose body carries an unchecked Assumption exits 1 with assumption-unchecked", async () => {
+      const r = await runCase("lint", bodyCase(withAssumptions("- A claim.\n  Evidence: unchecked\n  If false: it breaks."), pinned({}), "ticket\n12\n"));
+      assert.equal(r.code, 1);
+      assert.match(r.stdout, /^assumption-unchecked: "A claim\."/);
+    });
+
+    test("a bare TBD in If false exits 1 with no-placeholder: Assumptions contains TBD", async () => {
+      const r = await runCase("lint", bodyCase(withAssumptions("- A claim.\n  Evidence: read, spp/src/pin.ts:30\n  If false: TBD")));
+      assert.equal(r.code, 1);
+      assert.equal(r.stdout, "no-placeholder: Assumptions contains TBD\n");
+    });
   });
 
   // The ready gate (triage step 3, implement-issue's readiness) runs the plain lint: a body edited after harden
