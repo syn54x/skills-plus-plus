@@ -1,5 +1,17 @@
 # @syn54x/spp
 
+## 2.10.0
+
+### Minor Changes
+
+- 70a4172: A worker who finds an Assumption in its Ticket contract false now hands the issue back to `needs-info` with a reason starting `false assumption:`, and `spp hand-back` records it as a `false-assumption` Signal charged to harden.
+- 3ea3ed3: `harden` now lists the Assumptions a contract rests on and settles each by reading the code or by asking you. An issue with one still open goes to `needs-info`, and What to build names a fix's mechanism only when a proven Assumption backs it.
+- 262240e: `prototype` has a third shape, the Proof prototype, judged by a command that is red without the proposed change and green with it. `harden` runs one for an Assumption that reading the code cannot settle, cites it as `proven` evidence and turns its test into a Test scenario.
+- fdcf4dc: `spp lint ticket` now checks the Ticket contract's Assumptions section. A `--pin` run fails a body without it, and any present section fails on a malformed Assumption (`assumption-shape`) or an `unchecked` one (`assumption-unchecked`). Issues pinned by an earlier release keep passing without the section, and `spp kind` still reports them as One-offs or Sub-issues, until they are hardened again.
+- fec9b05: A review now checks the ticket's `read` and `decided` Assumptions against the code as built, and fails the spec verdict on one that no longer holds.
+- 8375d7f: `to-spec` now writes an `## Assumptions` section in the Epic, between Out of Scope and Further Notes. Its bullets come from the grilling's `Rests on:` lines that the plan kept; a line the person turned down is left out.
+- ed644a1: `to-tickets` now hands each Assumption in the Epic to the Sub-issue whose slice rests on it, where `harden` settles it, and checks that none went missing. An Assumption where two Sub-issues meet is proven once by a Proof prototype before release, and both Sub-issues cite it.
+
 ## 2.9.2
 
 ### Patch Changes
