@@ -1,0 +1,3 @@
+{"id":"F2","title":"Retry is unbounded","answer":"REFUTED","evidence":"src/b.ts:4 caps the loop at 3 attempts"}
+
+{"id":"F1","title":"Divides by zero on an empty cart","answer":"REFUTED","evidence":"src/a.ts:8 returns 0 when the cart is empty"}

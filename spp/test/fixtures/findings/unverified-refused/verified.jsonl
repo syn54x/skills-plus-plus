@@ -1,0 +1,1 @@
+{"id":"F1","title":"Divides by zero","answer":"CONFIRMED","evidence":"src/a.ts:10 divides by len(items) with no guard"}

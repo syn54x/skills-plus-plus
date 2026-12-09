@@ -1,0 +1,14 @@
+merge
+--verdict
+1
+--spec
+pass
+--coherence
+pass
+--verify
+pass
+--checks
+pass
+--verified
+verified.jsonl
+a.json

@@ -1,5 +1,5 @@
 /**
- * `spp findings merge <file...> [--json] [--verdict <round> ...] [--fix-diff <file>]` merges the review panel's Persona findings. Each
+ * `spp findings merge <file...> [--json] [--verdict <round> ...] [--verified <file>] [--fix-diff <file>]` merges the review panel's Persona findings. Each
  * file is one {@link PersonaFindings}. Findings under 80 confidence are dropped. The rest merge in two passes per file:
  * findings whose titles match once case and punctuation are ignored, less than 5 lines from the first of them, form a title cluster; then title
  * clusters whose first lines are less than 5 lines from the first line of the group they join fold into one finding
@@ -10,6 +10,13 @@
  * `Terminology`) merges only with its own tag.
  * `--verdict` adds the panel's verdict over the merged list, as a last `Verdict:` line or, with `--json`, a `verdict`
  * key; from round 3 a FIX FIRST is written HUMAN DECISION. With `--json` it prints {@link PanelFindings}.
+ * `--verified` names a JSON Lines file of Verify pass answers, one {@link Verification} per line (blank lines ignored),
+ * each matched to a Critical or Important merged finding by its `id`. A REFUTED finding stays in the list, keeps its id
+ * and counts toward no row of the verdict; a CONFIRMED one counts as before. Each answered finding gains
+ * `verify: { answer, evidence }` and `counts` gains `verify: { confirmed, refuted }`; the text view ends each answered
+ * finding with a `  Verify: <answer> <evidence>` line and adds `Verified: confirmed <n>, refuted <n>` after the dropped
+ * count. With `--verdict`, every Critical and Important finding needs an answer: when any has none, the command prints
+ * `unverified: <id>, <id>` on stderr and nothing on stdout, and exits 1. Without `--verified`, stdout is unchanged.
  * `--fix-diff` names the patch of the fixes the round reviewed: each merged finding with any of its findings on a line
  * that patch added or changed, and not merged with a `recheck-` file's finding, records a `fix-regression` Signal (the Signal gates apply),
  * and a line on stderr says whether it was recorded. Each merge with `--fix-diff` also records one run of
@@ -22,24 +29,24 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { basename, dirname, resolve } from "node:path";
-import { changedLines, mergeFindings, panelVerdict, parsePersonaFindings, type MergeResult, type Merged, type PanelVerdict, type Readings } from "../findings.ts";
+import { applyVerifications, changedLines, mergeFindings, panelVerdict, parsePersonaFindings, type MergeResult, type Merged, type PanelVerdict, type Readings } from "../findings.ts";
 import { guarded, UsageError } from "../markers.ts";
 import { recordRun, recordSignal } from "../signals.ts";
 
-export type { Finding, Merged, PanelVerdict, PersonaFindings, Severity } from "../findings.ts";
+export type { Finding, Merged, PanelVerdict, PersonaFindings, Severity, Verification } from "../findings.ts";
 
 /** The panel's findings after the merge: the `--json` shape of `spp findings merge`. */
 export type PanelFindings = {
   /** The merged findings, most severe first, then by file and line; the ids follow this order. */
   findings: Merged[];
-  /** How many merged findings carry each severity, and how many name each Persona. */
-  counts: { severity: Record<string, number>; persona: Record<string, number> };
+  /** How many merged findings carry each severity, and how many name each Persona; with `--verified`, how many answers confirmed and refuted. */
+  counts: { severity: Record<string, number>; persona: Record<string, number>; verify?: { confirmed: number; refuted: number } };
   /** The panel's verdict, present only with `--verdict`. */
   verdict?: PanelVerdict;
 };
 
 /** The usage text `spp findings --help` prints. */
-export const USAGE = `usage: spp findings merge <file...> [--json] [--fix-diff <file>]
+export const USAGE = `usage: spp findings merge <file...> [--json] [--verified <file>] [--fix-diff <file>]
          [--verdict <round> --spec pass|fail --coherence pass|fail --verify pass|fail
           --checks pass|fail|pending|none [--missing name,name]]
 Each file is { "persona": NAME, "findings": [{ file, line, title, severity, confidence, law?, body }] }.
@@ -52,12 +59,19 @@ way. --json prints { findings, counts: { severity, persona } }.
 --verdict adds the panel's verdict (MERGE, FIX FIRST or HUMAN DECISION) as a last "Verdict:" line, or a "verdict"
 key with --json. <round> is 1 for the first panel; from round 3 a FIX FIRST is written HUMAN DECISION. The other
 flags are the readings the verdict also depends on; --missing names Personas that never reported.
+--verified <file> holds the Verify pass's answers, one JSON object per line (blank lines ignored):
+{ "id": "F2", "title": <the finding's title>, "answer": "CONFIRMED" | "REFUTED", "evidence": <file:line or command> }.
+Each answers one critical or important finding; a REFUTED one stays listed but counts toward no verdict. --json adds
+"verify": { answer, evidence } to each answered finding and counts.verify { confirmed, refuted }; the text view adds
+"  Verify: <answer> <evidence>" lines and a "Verified: confirmed <n>, refuted <n>" line. A bad line exits 1 naming
+the file and line. With --verdict, every critical and important finding needs an answer, or the command exits 1 with
+"unverified: <id>, <id>" on stderr and nothing on stdout.
 --fix-diff <file> is the patch of the fixes made since the previous round. A merged finding with any of its findings
 on a line it added or changed, and not merged with a finding from a recheck-* file, records a fix-regression Signal; stderr gets one
 "fix-regression <id> recorded" or "fix-regression <id> not recorded: <reason>" line per such finding.
 `;
 
-const VALUE_FLAGS = ["--verdict", "--spec", "--coherence", "--verify", "--checks", "--missing", "--fix-diff"];
+const VALUE_FLAGS = ["--verdict", "--spec", "--coherence", "--verify", "--checks", "--missing", "--fix-diff", "--verified"];
 
 function readings(flags: Map<string, string>): Readings {
   const get = (name: string) => {
@@ -83,12 +97,20 @@ function readings(flags: Map<string, string>): Readings {
   };
 }
 
+function read(path: string): string {
+  try {
+    return readFileSync(path, "utf8");
+  } catch (e) {
+    throw new Error(`${path}: ${e instanceof Error ? e.message : e}`);
+  }
+}
+
 function load(path: string) {
   let json: unknown;
   try {
-    json = JSON.parse(readFileSync(path, "utf8"));
+    json = JSON.parse(read(path));
   } catch (e) {
-    throw new Error(`${path}: ${e instanceof Error ? e.message : e}`);
+    throw e instanceof SyntaxError ? new Error(`${path}: ${e.message}`) : e;
   }
   return parsePersonaFindings(json, path);
 }
@@ -104,10 +126,15 @@ const tally = (counts: Record<string, number>) => Object.entries(counts).map(([k
 function render(r: MergeResult): string {
   return (
     [
-      ...r.findings.flatMap((f) => [`${f.id} ${f.severity} ${f.file}:${f.line} [${f.personas.join(", ")}] ${f.title}${f.law ? ` [${f.law}]` : ""}`, ...f.body.split("\n").map((l) => `  ${l}`)]),
+      ...r.findings.flatMap((f) => [
+        `${f.id} ${f.severity} ${f.file}:${f.line} [${f.personas.join(", ")}] ${f.title}${f.law ? ` [${f.law}]` : ""}`,
+        ...f.body.split("\n").map((l) => `  ${l}`),
+        ...(f.verify ? [`  Verify: ${f.verify.answer} ${f.verify.evidence}`] : []),
+      ]),
       `Severity: ${tally(r.counts.severity)}`,
       `Personas: ${tally(r.counts.persona)}`,
       `Dropped below confidence 80: ${r.dropped}`,
+      ...(r.counts.verify ? [`Verified: confirmed ${r.counts.verify.confirmed}, refuted ${r.counts.verify.refuted}`] : []),
     ].join("\n") + "\n"
   );
 }
@@ -139,13 +166,16 @@ async function recordRegressions(result: MergeResult, patch: string, name: strin
  * @param args - `merge`, one or more findings files, `--json` for the {@link PanelFindings} shape, and for a verdict
  *   `--verdict <round>` with `--spec pass|fail`, `--coherence pass|fail`, `--verify pass|fail`,
  *   `--checks pass|fail|pending|none` and optionally `--missing name,name` (Personas that never reported). Apart from those, `--fix-diff <file>` records
- *   fix regressions as described above.
+ *   fix regressions as described above, and `--verified <file>` gives the Verify pass's answers, one
+ *   {@link Verification} per line, which a `--verdict` run needs for every Critical and Important finding.
  * @returns 0 when it printed the merged list; 2 on a usage error, with the usage on stderr; 1 when a file cannot be
- *   read (the `--fix-diff` patch included) or does not hold Persona findings, with the reason on stderr.
+ *   read (the `--fix-diff` patch and the `--verified` answers included), does not hold Persona findings, or holds a
+ *   bad answer line, with the reason on stderr; 1 with `unverified: <id>, <id>` on stderr and nothing on stdout when
+ *   `--verdict` is given and a Critical or Important finding has no answer.
  * @example
  * ```bash
  * spp findings merge correctness.json security.json --json
- * spp findings merge *.json --verdict 1 --spec pass --coherence pass --verify pass --checks pass
+ * spp findings merge *.json --verdict 1 --spec pass --coherence pass --verify pass --checks pass --verified answers.jsonl
  * spp findings merge "$ROUND_DIR"/*.json --fix-diff "$PANEL_DIR/fix-2.patch"
  * ```
  */
@@ -168,19 +198,20 @@ export function run(args: string[]): Promise<number> {
     if (!files.length) throw new UsageError("merge needs at least one file");
     // Readings are checked before any file is read, so a bad flag is a usage error and not a missing-file error.
     const r = values.has("--verdict") ? readings(values) : null;
-    const stray = VALUE_FLAGS.find((f) => f !== "--verdict" && f !== "--fix-diff" && values.has(f) && !r);
+    const stray = VALUE_FLAGS.find((f) => f !== "--verdict" && f !== "--fix-diff" && f !== "--verified" && values.has(f) && !r);
     if (stray) throw new UsageError(`${stray} goes with --verdict`);
     const inputs = files.map(load);
     const fixDiff = values.get("--fix-diff");
-    let patch: string | undefined;
-    if (fixDiff !== undefined) {
-      try {
-        patch = readFileSync(fixDiff, "utf8");
-      } catch (e) {
-        throw new Error(`${fixDiff}: ${e instanceof Error ? e.message : e}`);
-      }
+    const patch = fixDiff === undefined ? undefined : read(fixDiff);
+    const verified = values.get("--verified");
+    const merged = mergeFindings(inputs, new Set(inputs.filter((_, i) => basename(files[i]).startsWith("recheck-"))));
+    const result = verified === undefined ? merged : applyVerifications(merged, read(verified), verified);
+    // The Verify pass gates the verdict: no Critical or Important finding counts, or is waved through, unanswered.
+    const unverified = result.findings.filter((f) => f.severity !== "minor" && !f.verify).map((f) => f.id);
+    if (r && unverified.length) {
+      process.stderr.write(`unverified: ${unverified.join(", ")}\n`);
+      return 1;
     }
-    const result = mergeFindings(inputs, new Set(inputs.filter((_, i) => basename(files[i]).startsWith("recheck-"))));
     const verdict = r && panelVerdict(result, r);
     const out: PanelFindings = { findings: result.findings, counts: result.counts, ...(verdict && { verdict }) };
     if (json) process.stdout.write(JSON.stringify(out, null, 2) + "\n");

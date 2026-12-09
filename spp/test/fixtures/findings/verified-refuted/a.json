@@ -1,0 +1,8 @@
+{
+  "persona": "correctness",
+  "findings": [
+    { "file": "src/c.ts", "line": 1, "title": "Comment has a typo", "severity": "minor", "confidence": 90, "body": "c" },
+    { "file": "src/b.ts", "line": 5, "title": "Retry is unbounded", "severity": "important", "confidence": 85, "body": "b" },
+    { "file": "src/a.ts", "line": 10, "title": "Divides by zero on an empty cart", "severity": "critical", "confidence": 95, "body": "a" }
+  ]
+}

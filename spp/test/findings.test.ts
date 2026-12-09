@@ -211,18 +211,19 @@ describe("verdict flags", () => {
     const dir = mkdtempSync(join(tmpdir(), "spp-verdict-"));
     writeFileSync(join(dir, "args"), args.join("\n") + "\n");
     writeFileSync(join(dir, "a.json"), JSON.stringify(one(severity)));
+    writeFileSync(join(dir, "verified.jsonl"), JSON.stringify({ id: "F1", title: "t", answer: "CONFIRMED", evidence: "src/a.ts:1" }) + "\n");
     return dir;
   }
   const readings = ["--spec", "pass", "--coherence", "pass", "--verify", "pass", "--checks", "pass"];
 
   test("the text view ends with a Verdict line", async () => {
-    const r = await runCase("findings", caseDir(["merge", "--verdict", "1", ...readings, "a.json"]));
+    const r = await runCase("findings", caseDir(["merge", "--verdict", "1", ...readings, "--verified", "verified.jsonl", "a.json"]));
     assert.equal(r.code, 0, r.stderr);
     assert.equal(r.stdout.trimEnd().split("\n").at(-1), "Verdict: HUMAN DECISION");
   });
 
   test("--json adds the verdict to the output", async () => {
-    const r = await runCase("findings", caseDir(["merge", "--json", "--verdict", "1", ...readings, "--missing", "security,reliability", "a.json"]));
+    const r = await runCase("findings", caseDir(["merge", "--json", "--verdict", "1", ...readings, "--missing", "security,reliability", "--verified", "verified.jsonl", "a.json"]));
     assert.equal(r.code, 0, r.stderr);
     assert.equal((r.json as { verdict: string }).verdict, "FIX FIRST");
   });
@@ -242,6 +243,51 @@ describe("verdict flags", () => {
     for (const bad of [["--verdict", "0", ...readings], ["--verdict", "x", ...readings], ["--verdict", "1", ...readings.slice(2), "--spec", "maybe"]]) {
       const r = await runCase("findings", caseDir(["merge", ...bad, "a.json"]));
       assert.equal(r.code, 2, bad.join(" "));
+    }
+  });
+});
+
+// --verified: the Verify pass's answers, one per line, decide which Critical and Important findings count.
+describe("--verified", () => {
+  test("refuted Critical and Important findings with an unanswered Minor one give MERGE, and one confirmed Critical gives FIX FIRST", async () => {
+    await assertCase("findings", fixture("verified-refuted")); // expected.json holds the whole output
+    await assertCase("findings", fixture("verified-confirmed"));
+  });
+
+  test("the text view ends each answered finding with its Verify line and adds the Verified tally", async () => {
+    await assertCase("findings", fixture("verified-text")); // expected.txt
+  });
+
+  test("--verdict with an Important finding left unanswered exits 1 naming it, with nothing on stdout", async () => {
+    const r = await assertCase("findings", fixture("unverified-refused"), 1);
+    assert.equal(r.stdout, "");
+    assert.equal(r.stderr, "unverified: F2\n");
+  });
+
+  test("a malformed answers file exits 1 naming it, with nothing on stdout", async () => {
+    const answer = (id: string, title: string, answer = "REFUTED", evidence = "src/a.ts:8 guards it") => JSON.stringify({ id, title, answer, evidence });
+    const bad: [string, string[]][] = [
+      ["not JSON", ["{not json"]],
+      ["answer MAYBE", [answer("F1", "Divides by zero", "MAYBE")]],
+      ["empty evidence", [answer("F1", "Divides by zero", "REFUTED", "")]],
+      ["a Minor finding's id", [answer("F3", "Comment has a typo")]],
+      ["an id no finding has", [answer("F9", "Divides by zero")]],
+      ["a title that differs", [answer("F1", "Divides by one")]],
+      ["one id answered twice", [answer("F1", "Divides by zero"), answer("F1", "Divides by zero", "CONFIRMED")]],
+    ];
+    for (const [what, lines] of bad) {
+      const dir = mkdtempSync(join(tmpdir(), "spp-verified-"));
+      writeFileSync(join(dir, "args"), "merge\n--verified\nanswers.jsonl\na.json\n");
+      writeFileSync(join(dir, "answers.jsonl"), lines.join("\n") + "\n");
+      writeFileSync(join(dir, "a.json"), JSON.stringify({ persona: "correctness", findings: [
+        { file: "src/a.ts", line: 10, title: "Divides by zero", severity: "critical", confidence: 90, body: "a" },
+        { file: "src/b.ts", line: 5, title: "Retry is unbounded", severity: "important", confidence: 90, body: "b" },
+        { file: "src/c.ts", line: 1, title: "Comment has a typo", severity: "minor", confidence: 90, body: "c" },
+      ] }));
+      const r = await runCase("findings", dir);
+      assert.equal(r.code, 1, what);
+      assert.equal(r.stdout, "", what);
+      assert.match(r.stderr, /answers\.jsonl/, what);
     }
   });
 });
@@ -389,7 +435,8 @@ describe("--fix-diff", () => {
 
   test("stdout is byte-identical with and without --fix-diff, including --json --verdict", () => {
     const c = setup({ "persona-correctness.json": [finding("src/a.ts", 11)] });
-    const base = ["persona-correctness.json", "--json", "--verdict", "2", "--spec", "pass", "--coherence", "pass", "--verify", "pass", "--checks", "pass"];
+    writeFileSync(join(c.dir, "verified.jsonl"), JSON.stringify({ id: "F1", title: "problem at 11", answer: "CONFIRMED", evidence: "src/a.ts:11" }) + "\n");
+    const base = ["persona-correctness.json", "--json", "--verdict", "2", "--spec", "pass", "--coherence", "pass", "--verify", "pass", "--checks", "pass", "--verified", "verified.jsonl"];
     const a = merge(c, base);
     const b = merge(c, [...base, "--fix-diff", "fix-2.patch"]);
     assert.equal(b.code, 0);

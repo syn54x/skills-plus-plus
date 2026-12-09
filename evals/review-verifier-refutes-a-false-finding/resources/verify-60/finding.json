@@ -1,0 +1,8 @@
+{
+  "id": "F1",
+  "file": "shop/cart.py",
+  "line": 6,
+  "title": "cart_total divides by zero on an empty cart",
+  "severity": "critical",
+  "body": "cart_total divides the summed discounts by len(items). An empty cart makes len(items) zero, so the call raises ZeroDivisionError instead of returning a total."
+}

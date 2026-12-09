@@ -1,0 +1,10 @@
+F1 critical src/a.ts:10 [testing] Divides by zero
+  a
+  Verify: CONFIRMED src/a.ts:10 divides by len(items) with no guard
+F2 important src/b.ts:5 [testing] Retry is unbounded
+  b
+  Verify: REFUTED src/b.ts:4 caps the loop at 3 attempts
+Severity: critical 1, important 1, minor 0
+Personas: testing 2
+Dropped below confidence 80: 0
+Verified: confirmed 1, refuted 1
