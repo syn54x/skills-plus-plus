@@ -102,14 +102,21 @@ Write each reply to `$ROUND_DIR/persona-<name>.json`. A reply that is not the fi
 
 Done when every Persona has a `persona-<name>.json` in `$ROUND_DIR` or a `did not report` line.
 
-## 6. Merge, then report
+## 6. Merge, verify, then report
 
 ```bash
-spp findings merge "$ROUND_DIR"/*.json --verdict "$R" --spec <pass|fail> --coherence <pass|fail> \
+: > "$ROUND_DIR/verified.jsonl"
+spp findings merge "$ROUND_DIR"/*.json --json > "$PANEL_DIR/cut-$R.json"
+```
+
+Read `VERIFY.md` now and run the **Verify pass** on each Critical and Important finding in `$PANEL_DIR/cut-$R.json`. Then merge for the verdict:
+
+```bash
+spp findings merge "$ROUND_DIR"/*.json --verified "$ROUND_DIR/verified.jsonl" --verdict "$R" --spec <pass|fail> --coherence <pass|fail> \
   --verify <pass|fail> --checks <pass|fail|pending|none> [--missing <name,name>]
 ```
 
-It reads this round's folder and nothing else: each Persona's reply and, from round 2 on, the `recheck-<name>.json` files `ROUNDS.md` adds. The readings are the ones you hold from steps 2 and 3, and `--missing` names each Persona listed as `did not report`. The command drops findings under confidence 80, merges the ones on the same file within five lines whatever their titles, so one defect counts once (keeping the highest severity and every Persona's name, and listing each other title as an `Also reported as:` line in the body; a title that starts `ticket-mandated:`, `Candidate ADR:`, `Check after deploy:` or `Terminology` merges only with its own tag), numbers them `F1`, `F2` and on, prints the three tallies, and ends with a `Verdict:` line. Do not merge, rank, re-number or re-decide by hand.
+It reads this round's folder and nothing else: each Persona's reply and, from round 2 on, the `recheck-<name>.json` files `ROUNDS.md` adds. The readings are the ones you hold from steps 2 and 3, and `--missing` names each Persona listed as `did not report`. The command drops findings under confidence 80, merges the ones on the same file within five lines whatever their titles, so one defect counts once (keeping the highest severity and every Persona's name, and listing each other title as an `Also reported as:` line in the body; a title that starts `ticket-mandated:`, `Candidate ADR:`, `Check after deploy:` or `Terminology` merges only with its own tag), numbers them `F1`, `F2` and on, prints the three tallies, and ends with a `Verdict:` line. A refuted finding stays in the list with its `Verify:` line and counts toward no verdict row. Do not merge, rank, re-number or re-decide by hand.
 
 Read `VERDICT.md` now and write the report around the merge output: the verdict line is copied, and you add only its one sentence, the Spec and Coherence sections, the Coverage lines and Residual risk.
 
@@ -119,11 +126,16 @@ Show the report, then record the round when the pull request has an Epic:
 spp wave "$EPIC" panel --pr "$(gh pr view "$PR" --json url --jq .url)" --round "$R" --verdict "<verdict>" --severity critical=<n>,important=<n>,minor=<n> --persona <name>=<n>,... --dropped <n>
 ```
 
-The numbers are the merge output's tallies, with a `--persona` entry for every Persona that ran, `0` included. `--pr` is the pull request URL, so each pull request of a **Multi-repo epic** keeps its own rounds on the wave comment.
+The numbers are the merge output's tallies, with a `--persona` entry for every Persona that ran, `0` included. `--pr` is the pull request URL, so each pull request of a **Multi-repo epic** keeps its own rounds on the wave comment. Then record the outcomes from the verdict merge rerun with `--json` (same files and flags):
+
+```bash
+spp findings merge "$ROUND_DIR"/*.json --verified "$ROUND_DIR/verified.jsonl" --verdict "$R" ... --json > "$PANEL_DIR/merged-$R.json"
+spp wave "$EPIC" outcomes --gate main --pr "$(gh pr view "$PR" --json url --jq .url)" --round "$R" --merged "$PANEL_DIR/merged-$R.json"
+```
 
 Ask once whether to post the report as a comment on the pull request. Post only on a yes, with `gh pr comment "$PR" --body-file <file>` (never an approval or a request for changes), then repeat the `spp wave` call, `--pr` included, with `--report <comment URL>`. A report never posted stays on the wave comment as `unposted`. Without an Epic, nothing is recorded.
 
-Done when the report is shown and the round is on the wave comment.
+Done when every Critical and Important finding in the cut has one line in `$ROUND_DIR/verified.jsonl`, the report is shown, and the round and its outcomes are on the wave comment.
 
 ## 7. Route
 
