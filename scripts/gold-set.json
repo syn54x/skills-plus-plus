@@ -6,51 +6,87 @@
       "into": "main",
       "review": "panel",
       "base": "b5a9fda910b958cf15a1c0b4f956647174a2f6a7",
-      "head": "b4765d0c767edd07842c13232d17dc82db5afd06",
+      "head": "be236b198dc866d9f8070112f595b09e6ee2309d",
       "findings": [
         {
-          "id": "F15",
-          "severity": "Important",
-          "where": "crates/ferro-migrate/src/generate/backfill.rs:1089-1096",
-          "title": "Label-removal swap persists a server DEFAULT ferro never writes",
+          "id": "F1",
+          "severity": "Critical",
+          "where": "crates/ferro-migrate/src/generate/columns.rs:387-393",
+          "title": "Column drops land in the expand, before the backfill that the historical model says can read them · **fix: #584**",
           "label": "real defect",
-          "evidence": "\"| F15 | ADDRESSED | `crates/ferro-migrate/src/generate/enums.rs:89-115`: `SwapColumn` lost `default`\"",
+          "evidence": "\"- F1 · ADDRESSED · `crates/ferro-migrate/src/generate/columns.rs:307` · With any data step, the colu\"",
           "confirmed": false
         },
         {
-          "id": "F16",
-          "severity": "Important",
-          "where": "crates/ferro-migrate/src/generate/rebuild.rs:330-345",
-          "title": "SQLite table rebuild resets the AUTOINCREMENT high-water mark, so deleted ids are reused",
+          "id": "F2",
+          "severity": "Critical",
+          "where": "src/ferro/migrations/translate.py:225-234",
+          "title": "Bridge enum-type rule contradicts ADR-0020..0022, ADR-0041 and the CONTEXT.md glossary, none amended [ADR-0022] · **fix: #578**",
           "label": "real defect",
-          "evidence": "\"| F16 | ADDRESSED | `generate/rebuild.rs:299-312,381-383` (`carry_sequence`, gated on `is_autoincrem\"",
+          "evidence": "\"- F2 · ADDRESSED · `docs/adr/0041-…:61,66` · ADR-0020/21/22 keep their text under a \\\"Superseded in p\"",
           "confirmed": false
         },
         {
-          "id": "F17",
-          "severity": "Important",
-          "where": "crates/ferro-migrate/src/run_plan.rs:2027",
-          "title": "A chunked down that failed mid-walk cannot be fixed: `down` and `rerecord` each refuse naming the other",
+          "id": "F3",
+          "severity": "Critical",
+          "where": "src/ferro/migrations/alembic.py:794-849",
+          "title": "Bridge plans DROP of live tables no model declares, against ADR-0041 and the \"Generated revision\" term [ADR-0041] · **fix: #578 (ADR) + #579 (pins)**",
           "label": "real defect",
-          "evidence": "\"| F17 | ADDRESSED | `crates/ferro-migrate/src/run_plan.rs:1491` (an edited reverting record is an un\"",
+          "evidence": "\"- F3 · ADDRESSED · `docs/adr/0041-…:23,66` · Dated amendment and CONTEXT \\\"Generated revision\\\" update\"",
           "confirmed": false
         },
         {
-          "id": "F18",
-          "severity": "Important",
-          "where": "src/migrate.rs:742-748",
-          "title": "`connect(auto_migrate=True)` waits up to a year for the run lock before checking the tracked database",
+          "id": "F4",
+          "severity": "Critical",
+          "where": "crates/ferro-migrate/src/plan.rs:2403-2416",
+          "title": "Reconciliation pass renames enum labels in place on Postgres, contradicting ADR-0011 [ADR-0011] · **fix: #578 (ADR) + #583 (`renamed_facts`)**",
           "label": "real defect",
-          "evidence": "\"| F18 | ADDRESSED | `src/migrate.rs:786` (guard before the lock), `:789-796` (`RunLock::acquire_or` \"",
+          "evidence": "\"- F4 · ADDRESSED · `crates/ferro-migrate/src/plan.rs:544` · ADR-0047, ADR-0011:17 and CONTEXT \\\"Label\"",
           "confirmed": false
         },
         {
-          "id": "F19",
+          "id": "F5",
           "severity": "Important",
-          "where": "src/run.rs:675-690",
-          "title": "In-process run lock is never released if its future is dropped; later runs block for a year",
+          "where": "crates/ferro-migrate/src/run_plan.rs:1926-1935",
+          "title": "`split_statements` cuts SQLite trigger bodies and Postgres `BEGIN ATOMIC` bodies at their inner semicolons · **fix: #580**",
           "label": "real defect",
-          "evidence": "\"| F19 | ADDRESSED | `src/run.rs:500-514` `impl Drop for RunLock` frees the Memory entry. Reproduced \"",
+          "evidence": "\"- F5 · ADDRESSED · `crates/ferro-migrate/src/run_plan.rs:1995` · Trigger and `BEGIN ATOMIC` bodies s\"",
+          "confirmed": false
+        },
+        {
+          "id": "F6",
+          "severity": "Important",
+          "where": "crates/ferro-migrate/src/generate/backfill.rs:914-915",
+          "title": "Contract down re-adds a removed native enum label at the end, not where the parent declared it [ADR-0033] · **fix: #583**",
+          "label": "real defect",
+          "evidence": "\"- F6 · ADDRESSED · `crates/ferro-migrate/src/generate/backfill.rs:1145` · The down puts each label b\"",
+          "confirmed": false
+        },
+        {
+          "id": "F7",
+          "severity": "Important",
+          "where": "src/schema.rs:214-253",
+          "title": "Transitive hold-back of tables awaiting a rename has no test · **fix: #582**",
+          "label": "real defect",
+          "evidence": "\"- F7 · ADDRESSED · `src/schema.rs:745` · Five Rust pins (chain, two roots, cycle) plus the grandchil\"",
+          "confirmed": false
+        },
+        {
+          "id": "F8",
+          "severity": "Important",
+          "where": "src/ddl_exec.rs:606-660",
+          "title": "`run_transactional`, `run_unwrapped` and `run_logged` are dead code under `allow(dead_code)` · **fix: #581**",
+          "label": "real defect",
+          "evidence": "\"- F8 · ADDRESSED · `src/ddl_exec.rs` · Wrappers and `allow(dead_code)` deleted.\"",
+          "confirmed": false
+        },
+        {
+          "id": "F9",
+          "severity": "Important",
+          "where": "src/migrate.rs:650,873",
+          "title": "A stale label-rename hint full-scans each hinted column on every SQLite connect, forever · **fix: #580**",
+          "label": "real defect",
+          "evidence": "\"- F9 · ADDRESSED · `src/migrate.rs:887` · A plain connect reads no rows (`test_auto_migrate.py:2409`\"",
           "confirmed": false
         }
       ]

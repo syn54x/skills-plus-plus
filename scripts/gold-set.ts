@@ -93,7 +93,8 @@ function buildCase(pr: number, gh: Gh): Case {
   const reviews = paged(gh, `${API}/pulls/${pr}/reviews`)
     .map((r) => ({ at: r.submitted_at, body: r.body ?? "", commit: r.commit_id as string }))
     .sort(byTime);
-  const panel = comments.sort(byTime).find((c) => /^## Verdict:/.test(c.body) || c.body.includes("<!-- review-panel -->"));
+  // A panel's first round may be a pull request review, so comments and reviews are searched together.
+  const panel = [...comments, ...reviews].sort(byTime).find((c) => /^## Verdict:/.test(c.body) || c.body.includes("<!-- review-panel -->"));
   const single = comments.some((c) => c.body.includes("<!-- spp-verdict -->"))
     ? reviews.find((r) => /^## Spec:/m.test(r.body))
     : undefined;

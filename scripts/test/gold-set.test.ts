@@ -98,6 +98,39 @@ test("a panel record gives one case with the pinned shas and its first finding a
   assert.deepEqual(lines, ['1123 F1 real defect: "| F1 | ADDRESSED |"']);
 });
 
+test("a panel whose first round is a review is read from that review, not from a later panel comment", () => {
+  const gh = fakeGh(
+    {
+      pr: 577,
+      reviews: [
+        {
+          commit_id: sha("1"),
+          submitted_at: at("01:00:00"),
+          body: panelFirst("### Critical\n- F1 `a` · `src/a.rs:1` @ `be236b1` · conf 90 · first round\n"),
+        },
+        { commit_id: sha("2"), submitted_at: at("02:00:00"), body: "## Scoped re-review\n- F1 · ADDRESSED · fixed\n" },
+      ],
+      comments: [
+        {
+          created_at: at("03:00:00"),
+          body: panelFirst("### Important\n- F15 `a` · `src/b.rs:2` @ `b4765d0` · conf 88 · second panel\n"),
+        },
+      ],
+      baseRefOid: sha("b"),
+    },
+    {
+      [`api ${REPO}/commits/be236b1 --jq .sha`]: sha("d"),
+      [`api ${REPO}/compare/${sha("b")}...${sha("d")} --jq .merge_base_commit.sha`]: sha("e"),
+    },
+  );
+  const [c] = goldSet([577], gh).gold.cases;
+  assert.equal(c.head, sha("d"));
+  assert.deepEqual(
+    c.findings.map((f) => [f.id, f.label]),
+    [["F1", "real defect"]],
+  );
+});
+
 test("a single review numbers its Critical and Important bullets and ignores later rounds' new ones", () => {
   const review = (n: string, body: string): Review => ({
     commit_id: sha(n),
