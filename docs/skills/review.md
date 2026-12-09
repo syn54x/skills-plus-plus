@@ -27,7 +27,7 @@ A pull request can do exactly what was asked and still be code nobody should kee
 
 An **Assumption** of the issue marked `read` or `decided` that no longer holds in the code as built fails the spec verdict; `proven` ones are left to their tests in the Verify block.
 
-Each finding is one line with a severity (Critical, Important or Minor), the file and line, and a **Law tag** naming the rule it enforces, such as `[ticket#Interfaces]` or `[CLAUDE.md#Prose]`. A finding needs at least 80% confidence and a concrete failure behind it; a hunch stays out. Any Critical or Important finding fails its verdict.
+Each finding is one line with a severity (Critical, Important or Minor), the file and line, and a **Law tag** naming the rule it enforces, such as `[ticket#Interfaces]` or `[CLAUDE.md#Prose]`. A finding needs at least 80% confidence and a concrete failure behind it; a hunch stays out. A Critical or Important finding fails its verdict only once the **Verify pass** confirms it: a fresh verifier that sees only that finding, the head and the diff tries to refute it.
 
 ## Common questions
 
@@ -52,6 +52,9 @@ Shallow modules are cheapest to fix while the author still has the files open. T
 **ponytail is installed. What does it change?**
 When the slice changes code, the reviewer also runs `ponytail-review` on the same head, after its own findings are written down. It checks each of ponytail's findings, keeps only those that hold up, and posts them in a separate `## Ponytail` comment, marking each one that repeats a finding of its own so the retro can count the overlap. A kept Critical or Important one that the reviewer did not already have joins the fix round. Ponytail's own verdict is never read. Without ponytail, nothing changes.
 
+**Why does the comment list a finding as refuted?**
+Before a verdict fails, each Critical and Important finding goes to its own verifier, which reads the lines it names and answers confirmed or refuted with the line or command that settled it. A refuted finding stays in the comment as a `- REFUTED` line with that evidence, so you can check the call, but it fails no verdict: a false finding would otherwise cost a whole fix round. When a verifier gives no usable answer, the finding counts, so a doubt never removes one. The comment's `Verify pass:` line gives the tally, and on an Epic's slices each outcome is recorded on the wave comment.
+
 **What happens after a fix round?**
 The next review is scoped: it reads only the commits since the head it last reviewed, marks each earlier finding addressed or not, and looks for anything the fix broke. Verify and CI run again on the new head.
 
@@ -60,6 +63,7 @@ The next review is scoped: it reads only the commits since the head it last revi
 - The head named in each verdict on the pull request is the one GitHub shows.
 - The review comment's Verify line names a commit the reviewer ran, not one the author reported.
 - Each finding points at a file and line and names its rule.
+- A verdict fails only on confirmed findings, and each refuted one shows the evidence that refuted it.
 - A pull request with no `Closes #N` line gets a quality verdict and a sentence saying why there is no spec verdict.
 - Ponytail findings, when present, sit in their own comment and each one was checked before it reached the fix round.
 - The reviewer's request was `Review pull request <PR or URL>.` and nothing more. A concern of yours goes to the person or into the ticket, never into the reviewer's prompt.
