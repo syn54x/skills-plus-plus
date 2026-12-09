@@ -414,6 +414,52 @@ describe("wave panel --pr", () => {
   }
 });
 
+// #527: each finding's outcome is recorded per gate, pull request and round.
+describe("wave outcomes errors", () => {
+  const PR = "https://github.com/acme/shop/pull/31";
+  const entry = { gate: "slice", pr: PR, round: 1, findings: [{ id: "F1", severity: "critical", title: "t", outcome: "confirmed" }] };
+  const waveWith = (outcomes: unknown[]): Comment => ({ id: 701, body: `<!-- sdd-wave -->\n(rendered)\n${trailer({ waves: [], panel: [], outcomes })}\n` });
+  const ok = ["--gate", "slice", "--pr", PR, "--round", "1"];
+  const sets: [string, string[]][] = [
+    ["no --gate", ["--pr", PR, "--round", "1", "--set", "F1=fixed"]],
+    ["--gate panel", ["--gate", "panel", "--pr", PR, "--round", "1", "--set", "F1=fixed"]],
+    ["--pr 40", ["--gate", "slice", "--pr", "40", "--round", "1", "--set", "F1=fixed"]],
+    ["no --round", ["--gate", "slice", "--pr", PR, "--set", "F1=fixed"]],
+    ["--round 0", [...ok.slice(0, 4), "--round", "0", "--set", "F1=fixed"]],
+    ["neither --merged nor --set", ok],
+    ["--set F1=open", [...ok, "--set", "F1=open"]],
+    ["--set F9=fixed with no such finding", [...ok, "--set", "F9=fixed"]],
+  ];
+  for (const [name, args] of sets) {
+    test(`${name} exits 2 with the usage and writes nothing`, async () => {
+      const r = await runCase("wave", scratchCase(["12", "outcomes", ...args], [waveWith([entry])]));
+      assert.equal(r.code, 2, r.stderr);
+      assert.match(r.stderr, /usage: spp wave/);
+      if (name.includes("F9")) assert.match(r.stderr, /no finding F9 recorded/);
+      assert.deepEqual(r.writes, []);
+    });
+  }
+
+  const files: [string, string | null][] = [
+    ["a missing path", null],
+    ["a file that is not JSON", "not json"],
+    ["a file with no findings", "{}"],
+    ["a verify.answer of MAYBE", JSON.stringify({ findings: [{ id: "F1", severity: "critical", title: "t", verify: { answer: "MAYBE", evidence: "e" } }] })],
+  ];
+  for (const [name, content] of files) {
+    test(`--merged with ${name} exits 1, names the file and writes nothing`, async () => {
+      const dir = scratchCase(["12", "outcomes", ...ok, "--merged", join(tmpdir(), "spp-outcomes-none", "merged.json")], [waveWith([])]);
+      const file = join(dir, "merged.json");
+      if (content !== null) writeFileSync(file, content);
+      writeFileSync(join(dir, "args"), ["12", "outcomes", ...ok, "--merged", file].join("\n") + "\n");
+      const r = await runCase("wave", dir);
+      assert.equal(r.code, 1, r.stderr);
+      assert.ok(r.stderr.includes(file), r.stderr);
+      assert.deepEqual(r.writes, []);
+    });
+  }
+});
+
 describe("one trailer encoder (ADR 0007)", () => {
   // Every .ts file under spp/src, recursively.
   const sources = (dir: string): string[] =>
