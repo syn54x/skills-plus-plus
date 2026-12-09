@@ -43,11 +43,13 @@ When you cannot start a verifier, send the reviewer `Verify pass: not run, <why>
 The caller's message resumes you here. An answer whose `id` and `title` match a finding settles it:
 
 - `CONFIRMED` leaves the finding line as it is.
-- `REFUTED` replaces the finding line, under the same verdict heading (or in the Ponytail comment for a ponytail finding), with:
+- `REFUTED` replaces the finding line, under the same verdict heading, with:
 
   ```text
   - REFUTED F<n> · <file:line> · <title> · <evidence>
   ```
+
+  A refuted ponytail finding goes in the Ponytail comment instead, as `- REFUTED · <file:line> · <title> · <evidence>`, and is not promoted (`PONYTAIL.md` step 5).
 
 A finding with no answer, a malformed answer, or one whose `title` differs counts as confirmed, so a doubt never removes a finding. Write it an answer of your own: `{ "id": "<id>", "title": "<title>", "answer": "CONFIRMED", "evidence": "no usable answer from the verifier" }`.
 
