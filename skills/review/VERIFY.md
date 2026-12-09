@@ -2,7 +2,7 @@
 
 A Critical or Important finding fails its verdict only once a **Verify pass** confirms it (ADR 0016). Each one goes to its own fresh verifier, which sees that finding, the head and the diff, and tries to refute it. Minor findings are not sent: they never set a verdict.
 
-The reviewer cannot start a verifier, so the pass has two seats. The **reviewer** writes the findings down and asks for the pass (steps 1 and 3 to 5). The **caller**, the session that started the reviewer at `SKILL.md` step 1, starts the verifiers and relays their answers (step 2). On Claude Code, [`CLAUDE-CODE.md`](CLAUDE-CODE.md) names both capabilities.
+A reviewer started as a subagent cannot start a verifier, so the pass has two seats. The **reviewer** writes the findings down and asks for the pass (steps 1 and 3 to 5). The **caller**, the session that started the reviewer at `SKILL.md` step 1, starts the verifiers and relays their answers (step 2). A reviewer that is the session itself (it reviewed in place, with no caller above it) holds both seats: it skips the request and runs step 2 itself, then goes on to step 3 without ending its turn. When it cannot start a verifier, it goes on to step 3 with `Verify pass: not run, <why>`. On Claude Code, [`CLAUDE-CODE.md`](CLAUDE-CODE.md) names both capabilities.
 
 ## 1. Request the pass (reviewer)
 
@@ -19,7 +19,7 @@ Otherwise:
    `title` is the finding line's "what is wrong" field and `law` its Law tag.
 2. **Take the ids.** Run `spp findings merge <findings file> --json` (no `--verdict`, no `--verified`). Each merged finding's `id` is that finding's id from here on: the pass, the answers, the comment and the wave record all use it. Note beside each draft line the id of the merged finding that holds it. Two of your findings the merge folded into one (same file, fewer than 5 lines apart) share that id and are settled by one answer.
 3. **Write the diff** (`gh pr diff "$PR"`) to a file beside the review worktree.
-4. **End your turn with the request**, and nothing else in the message:
+4. **End your turn with the request**, and nothing else in the message. When you hold both seats, write the same lines down instead and run step 2 on them yourself, without ending your turn:
 
    ```text
    Verify pass: <n> findings
@@ -65,7 +65,7 @@ spp findings merge <findings file> --json --verified answers.jsonl > merged.json
 
 Each verdict is judged on the confirmed findings alone: a refuted one fails nothing, and a verdict whose only Critical or Important findings were refuted passes. A `- REFUTED` line does not start with a severity, so the Law tag `grep` in `SKILL.md` step 7 passes it and `spp retro` does not count it.
 
-- Each Critical and Important finding line ends ` · <id>`, so a later round can name it.
+- Each Critical and Important finding line ends ` · R<R> F<n>`: the round and the id from step 1. Ids restart at `F1` every round, so the round is what lets a later round name the finding and record it against the round that raised it. `R` is 1 for the first review of this pull request and one more for each scoped re-review, so count this skill's review comments already on the pull request and add one.
 - One line follows `Checks:`, one of:
 
   ```text
@@ -82,6 +82,6 @@ Only when `SORT.md` sorted the run as a slice of a Sub-issue or as a fix, and th
 spp wave <epic> outcomes --gate slice --pr <pull request URL> --round <R> --merged merged.json --by "review step 7"
 ```
 
-`<epic>` is the Sub-issue's parent. `R` is 1 for the first review of this pull request and one more for each scoped re-review. Each answered finding is recorded `confirmed` or `refuted`; Minor findings carry no answer and are not recorded. A One-off, a quality-only run, a run with no Critical or Important finding and a `not run` pass record nothing.
+`<epic>` is the Sub-issue's parent and `R` is this round, as in step 4. Each answered finding is recorded `confirmed` or `refuted`; Minor findings carry no answer and are not recorded. A One-off, a quality-only run, a run with no Critical or Important finding and a `not run` pass record nothing.
 
-A retried `--merged` replaces its round's whole entry, so in a re-review it runs before any `--set` (`REREVIEW.md` gives the order), and a `--merged` write is never repeated for an earlier round. `--set <id>=fixed` marks an earlier finding addressed; `dismissed` is a person's call, never the review's.
+A retried `--merged` replaces its round's whole entry, so in a re-review it runs before any `--set` (`REREVIEW.md` gives the order), and a `--merged` write is never repeated for an earlier round. `--set F<n>=fixed` with `--round <r>`, both read from an earlier line's ` · R<r> F<n>` ending, marks that finding addressed; `dismissed` is a person's call, never the review's.

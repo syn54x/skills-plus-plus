@@ -25,6 +25,6 @@ Both hold, or skip this file:
 - REFUTED · <file:line> · <title> · <evidence>
 ```
 
-One line per kept finding, unique and overlap alike (a Critical or Important unique one ends ` · <id>`), each overlap marked with the file and line of the finding of yours it repeats. The retro reads this list for ponytail's hits, unique hits and overlap, so a dropped overlap would hide exactly the number it measures. When none survived, the comment is the heading and `No finding stood after verification.`, so the retro still sees that ponytail ran.
+One line per kept finding, unique and overlap alike (a Critical or Important unique one ends ` · R<R> F<n>`, as `VERIFY.md` step 4 says), each overlap marked with the file and line of the finding of yours it repeats. The retro reads this list for ponytail's hits, unique hits and overlap, so a dropped overlap would hide exactly the number it measures. When none survived, the comment is the heading and `No finding stood after verification.`, so the retro still sees that ponytail ran.
 
 Done when every ponytail finding is kept or dropped, and the Ponytail comment is on the pull request.
