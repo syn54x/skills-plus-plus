@@ -31,17 +31,17 @@ const API = `repos/${REPO}`;
 const defaultGh: Gh = (args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
 type Entry = { at: string; body: string };
-type Raw = { id: string; severity: "Critical" | "Important"; where: string; title: string };
+type Raw = { id: string; severity: "Critical" | "Important"; where: string; title: string; sha?: string };
 
 const paged = (gh: Gh, path: string): any[] => JSON.parse(gh(["api", "--paginate", "--slurp", path])).flat();
 const byTime = (a: Entry, b: Entry) => Date.parse(a.at) - Date.parse(b.at);
 
 // The first round's Critical and Important bullets of a panel comment, before its next "## " heading.
-function panelFindings(body: string): (Raw & { sha: string })[] {
+function panelFindings(body: string): Raw[] {
   const start = body.indexOf("## Findings");
   if (start < 0) return [];
   const section = body.slice(start + "## Findings".length).split(/^## /m)[0];
-  const out: (Raw & { sha: string })[] = [];
+  const out: Raw[] = [];
   let severity: string | undefined;
   for (const line of section.split("\n")) {
     const heading = /^### (\w+)/.exec(line);
@@ -113,7 +113,7 @@ function buildCase(pr: number, gh: Gh): Case {
   let head: string;
   if (panel) {
     if (!raws[0]) throw new Error(`#${pr}: the first round has no finding to pin a head from`);
-    head = gh(["api", `${API}/commits/${(raws[0] as { sha: string }).sha}`, "--jq", ".sha"]).trim();
+    head = gh(["api", `${API}/commits/${raws[0].sha}`, "--jq", ".sha"]).trim();
   } else head = single!.commit;
   const base = gh(["api", `${API}/compare/${info.baseRefOid}...${head}`, "--jq", ".merge_base_commit.sha"]).trim();
 
