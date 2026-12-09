@@ -145,6 +145,14 @@ The review of an **Epic**'s pull request to main. The panel runs on its own when
 A pull request into an **Epic**'s integration branch that closes no **Sub-issue**, most often a worker's answer to **Main gate** findings, naming the **Sub-issue** it belongs to with `Refs`. It is gated and merged as a slice is, and the **Main gate** waits while one is open.
 _Avoid_: follow-up pull request, patch
 
+**Verify pass**:
+The step after a review that tries to refute each Critical and Important finding: a fresh read-only reviewer gets only the finding, the head and the diff, and answers CONFIRMED or REFUTED with a line or a command as evidence. Only confirmed findings count toward a verdict.
+_Avoid_: validation, double-check, second review
+
+**Gold set**:
+A fixed list of past pull requests, pinned to their commits, whose real defects and clean merges are known from the record, used to score a review design on what it finds, what it falsely flags, and what it costs.
+_Avoid_: benchmark, eval case
+
 **Persona**:
 One read-only panel reviewer with a fixed focus. The panel's findings are deduplicated by `spp findings merge`.
 
