@@ -83,7 +83,7 @@ Checks: <reading from spp checks>
 Verify pass: confirmed <n>, refuted <n> | none | not run, <why>
 ```
 
-In a quality-only run, the Spec section is left out. Before posting, `grep -nE '^- (Critical|Important|Minor) · ([^[]|$)' "$FILE"` must print nothing: every hit is a finding with no Law tag.
+In a quality-only run, the Spec section is left out. Every finding line, in whatever run wrote it, follows the Findings rules in [`VERDICTS.md`](VERDICTS.md). Before posting, `grep -nE '^- (Critical|Important|Minor) · ([^[]|$)' "$FILE"` must print nothing: every hit is a finding with no Law tag.
 
 For a slice, record the verdicts first:
 
