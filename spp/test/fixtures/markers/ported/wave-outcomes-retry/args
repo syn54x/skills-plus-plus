@@ -1,0 +1,10 @@
+200
+outcomes
+--gate
+main
+--pr
+https://github.com/acme/shop/pull/40
+--round
+1
+--merged
+merged.json

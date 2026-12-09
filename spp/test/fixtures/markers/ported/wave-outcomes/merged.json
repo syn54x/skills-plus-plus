@@ -1,0 +1,60 @@
+{
+  "findings": [
+    {
+      "id": "F1",
+      "file": "a.ts",
+      "line": 1,
+      "title": "Null deref",
+      "severity": "critical",
+      "personas": [
+        "p"
+      ],
+      "body": "b",
+      "verify": {
+        "answer": "CONFIRMED",
+        "evidence": "a.ts:1"
+      }
+    },
+    {
+      "id": "F2",
+      "file": "a.ts",
+      "line": 1,
+      "title": "Slow loop",
+      "severity": "important",
+      "personas": [
+        "p"
+      ],
+      "body": "b",
+      "verify": {
+        "answer": "REFUTED",
+        "evidence": "a.ts:1"
+      }
+    },
+    {
+      "id": "F3",
+      "file": "a.ts",
+      "line": 1,
+      "title": "Naming",
+      "severity": "minor",
+      "personas": [
+        "p"
+      ],
+      "body": "b"
+    }
+  ],
+  "counts": {
+    "severity": {
+      "critical": 1,
+      "important": 1,
+      "minor": 1
+    },
+    "persona": {
+      "p": 3
+    },
+    "verify": {
+      "confirmed": 1,
+      "refuted": 1
+    }
+  },
+  "verdict": "FIX FIRST"
+}

@@ -1,6 +1,6 @@
 /**
- * `spp wave` plans the next Wave, and records waves, their pull requests and the review panel's rounds on the
- * Epic's one `<!-- sdd-wave -->` comment.
+ * `spp wave` plans the next Wave, and records waves, their pull requests, the review panel's rounds and the outcome
+ * of each review finding on the Epic's one `<!-- sdd-wave -->` comment.
  *
  * Its forms:
  *
@@ -22,15 +22,25 @@
  *   epic's repos; anything else is a usage error), so each repo's pull request keeps its own round 1. A call with no
  *   `--pr` keys the round among the entries with no `pr`, as the trailers written before `--pr` hold them. The comment
  *   lists the entries with no `pr` first, then each pull request's rounds in round order, pull requests in URL order.
+ * - `spp wave <epic> outcomes --gate slice|main --pr URL --round R [--merged <file>] [--set F1=fixed,...]` records
+ *   what became of each review finding at one gate (a Slice gate or the Main gate), on one pull request, in one
+ *   round, so a hit rate (how many raised findings turned out real) can be computed over Epics. `--merged` takes the
+ *   `--json` output of `spp findings merge ... --verified` and records each finding that carries `verify` as
+ *   `confirmed` or `refuted`; a finding with no `verify` (a Minor one) is not recorded. `--set` marks findings already
+ *   recorded for that gate, pull request and round `fixed` or `dismissed`. A `--merged` write replaces the whole
+ *   entry with the same gate, `pr` and round, and a `--set` write changes only the findings it names. Entries list
+ *   `slice` before `main`, then by `pr` URL, then by round.
  *
- * Waves and panel rounds are lists inside the comment's data trailer, so a retried call replaces its own entry and
+ * Waves, panel rounds and outcome entries are lists inside the comment's data trailer, so a retried call replaces its own entry and
  * never duplicates one. The writing forms print the comment's URL, and take `--by "<skill> <step>"`: the trailer's
  * `by` records the write's maker, build or the skill and step `--by` names.
  *
  * @module
  */
+import { readFileSync } from "node:fs";
 import { derive, type EpicState, type Ticket } from "../derive.ts";
 import { fetchSnapshot } from "../fetch-snapshot.ts";
+import type { Severity } from "../findings.ts";
 import { runGh } from "../gh.ts";
 import { type Data, flagPairs, guarded, parseBy, parseIssue, print, updateMarker, UsageError } from "../markers.ts";
 import { DEFAULT_WAVE_MAX, inFlight, RUNNING } from "../plan-next.ts";
@@ -44,6 +54,8 @@ export const USAGE = `usage: spp wave plan <epic> [--max N] [--running 101,owner
        spp wave <epic> panel [--pr https://github.com/owner/repo/pull/N] --round R
                              --verdict "FIX FIRST"|"HUMAN DECISION"|MERGE [--report URL]
                              [--severity critical=1,important=2,minor=3] [--persona name=count,...] [--dropped D]
+       spp wave <epic> outcomes --gate slice|main --pr https://github.com/owner/repo/pull/N --round R
+                             [--merged <file>] [--set F1=fixed,F2=dismissed]
 wave plan prints the ready tickets that can run together (at most --max, default ${DEFAULT_WAVE_MAX}) and the held ones with why;
 a ready ticket that overlaps work in flight (claimed, assigned or with its PR open) is held until that merges;
 --running names the tickets the build started a worker on, until that worker reports back; spp holds each, in any
@@ -51,14 +63,29 @@ state until it lands, as "running, its worker has not reported back", and holds 
 wave add replaces every wave with the same --n; wave panel replaces the entry with the same --pr and --round, so each
 pull request of a Multi-repo epic keeps its own rounds (--pr takes the pull request URL, never a bare number, and
 without it a round is keyed among the rounds with no PR; a round shown but never posted has no --report and renders unposted);
+wave outcomes records each finding's outcome at one gate (slice or main) on one pull request in one round: --merged takes the
+--json output of spp findings merge ... --verified and records every verified finding as confirmed or refuted, replacing
+the entry with the same gate, --pr and --round; --set marks findings already recorded fixed or dismissed (at least one
+of --merged and --set is needed, --pr takes the pull request URL, and a --merged file that cannot be used exits 1);
 wave pr records the PR on the last wave whose tickets hold --ticket, in any of its forms (number, owner/repo#N, URL).
 A wave ticket is a number, owner/repo#N or an issue URL, stored and rendered as given.
-add, pr and panel take --by "<skill> <step>", which records the write as that skill's (default build), the rest as its step.
+add, pr, panel and outcomes take --by "<skill> <step>", which records the write as that skill's (default build), the rest as its step.
 `;
 
 type Wave = { n: number; tickets: (string | number)[]; workers: string[]; started: string; edges: (string | number)[][]; prs: Record<string, string> };
 type Round = { round: number; verdict: string; report: string | null; severity: Record<string, number>; persona: Record<string, number>; dropped: number; pr?: string };
-type WaveData = { waves: Wave[]; panel: Round[] };
+/**
+ * What became of each review finding at one gate, on one pull request, in one round. `gate` is `slice` (a slice or fix
+ * pull request into the integration branch) or `main` (the Epic's pull request to main). Stored in the wave comment's
+ * trailer under `outcomes`, one entry per gate, `pr` and round.
+ */
+export type GateOutcomes = {
+  gate: "slice" | "main";
+  pr: string;
+  round: number;
+  findings: { id: string; severity: Severity; title: string; outcome: "confirmed" | "refuted" | "fixed" | "dismissed" }[];
+};
+type WaveData = { waves: Wave[]; panel: Round[]; outcomes?: GateOutcomes[] };
 
 const T = String.raw`(?:\d+|[\w.-]+/[\w.-]+#\d+|https://github\.com/[\w.-]+/[\w.-]+/issues/\d+)`;
 const TICKETS = new RegExp(`^${T}(,${T})*$`);
@@ -69,6 +96,7 @@ const FLAGS: Record<string, string[]> = {
   add: ["--n", "--tickets", "--workers", "--started", "--edges"],
   pr: ["--ticket", "--pr"],
   panel: ["--pr", "--round", "--verdict", "--report", "--severity", "--persona", "--dropped"],
+  outcomes: ["--gate", "--pr", "--round", "--merged", "--set"],
 };
 
 const ref = (t: string | number) => (/^\d+$/.test(String(t)) ? `#${t}` : String(t));
@@ -85,6 +113,10 @@ function render(data: Data): string {
       ...(Object.keys(w.prs).length ? [`PRs: ${Object.entries(w.prs).map(([t, pr]) => `${ref(t)} → ${pr}`).join(", ")}`] : []),
     ]),
     ...d.panel.map((p) => `Panel round ${p.round}${p.pr ? ` on ${p.pr.replace(PULL_URL, "$1#$2")}` : ""}: ${p.verdict} (${p.report ?? "unposted"})`),
+    ...(d.outcomes ?? []).map((o) => {
+      const n = (outcome: string) => o.findings.filter((f) => f.outcome === outcome).length;
+      return `${o.gate === "slice" ? "Slice" : "Main"} gate round ${o.round} on ${o.pr.replace(PULL_URL, "$1#$2")}: confirmed ${n("confirmed")}, refuted ${n("refuted")}, fixed ${n("fixed")}, dismissed ${n("dismissed")}`;
+    }),
   ].join("\n");
 }
 
@@ -127,6 +159,7 @@ function merger(op: string, f: Record<string, string>, epicRepo: string | null):
       w.prs[String(w.tickets.find((t) => same(t, ticket)))] = f["--pr"];
     };
   }
+  if (op === "outcomes") return outcomesMerger(f);
   const round = f["--round"] ?? "";
   const dropped = f["--dropped"] ?? "0";
   if (f["--pr"] !== undefined && !PULL_URL.test(f["--pr"])) throw new UsageError("wave panel --pr takes a pull request URL, https://github.com/owner/repo/pull/N");
@@ -151,6 +184,55 @@ function merger(op: string, f: Record<string, string>, epicRepo: string | null):
     d.panel = [...d.panel.filter((p) => p.pr !== entry.pr || p.round !== entry.round), entry].sort(
       (a, b) => Number(!!a.pr) - Number(!!b.pr) || Number(url(a) > url(b)) - Number(url(a) < url(b)) || a.round - b.round,
     );
+  };
+}
+
+// The findings a `--merged` file records: each one carrying `verify`, as confirmed or refuted, in the file's order.
+function recordedFindings(path: string): GateOutcomes["findings"] {
+  const bad = (why: string) => new Error(`${path}: ${why}`);
+  let json: { findings?: unknown };
+  try {
+    json = JSON.parse(readFileSync(path, "utf8"));
+  } catch (e) {
+    throw bad(e instanceof Error ? e.message : String(e));
+  }
+  if (!Array.isArray(json?.findings)) throw bad("no findings array");
+  return (json.findings as { id: string; severity: Severity; title: string; verify?: { answer?: unknown } | null }[]).flatMap((f) => {
+    if (f.verify == null) return [];
+    const outcome = ({ CONFIRMED: "confirmed", REFUTED: "refuted" } as Record<string, "confirmed" | "refuted"> | undefined)?.[String(f.verify.answer)];
+    if (!outcome) throw bad(`finding ${f.id} has verify.answer ${JSON.stringify(f.verify.answer)}, not CONFIRMED or REFUTED`);
+    return [{ id: f.id, severity: f.severity, title: f.title, outcome }];
+  });
+}
+
+// The merge for `outcomes`: --merged replaces the entry with the same gate, pr and round, then --set changes the
+// outcomes it names. Everything that can fail is checked before the comment is read, except a --set id no entry holds.
+function outcomesMerger(f: Record<string, string>): (d: WaveData) => void {
+  const gate = f["--gate"];
+  const pr = f["--pr"] ?? "";
+  if (gate !== "slice" && gate !== "main") throw new UsageError("wave outcomes needs --gate slice|main");
+  if (!PULL_URL.test(pr)) throw new UsageError("wave outcomes needs --pr https://github.com/owner/repo/pull/N");
+  if (!/^[1-9]\d*$/.test(f["--round"] ?? "")) throw new UsageError("wave outcomes needs --round R, a positive integer");
+  if (f["--merged"] === undefined && f["--set"] === undefined) throw new UsageError("wave outcomes needs --merged <file> or --set F1=fixed,...");
+  const round = Number(f["--round"]);
+  const sets = (f["--set"] === undefined ? [] : f["--set"].split(",")).map((item) => {
+    const m = /^(F\d+)=(fixed|dismissed)$/.exec(item);
+    if (!m) throw new UsageError(`--set takes F1=fixed or F1=dismissed, not ${JSON.stringify(item)}`);
+    return { id: m[1], outcome: m[2] as "fixed" | "dismissed" };
+  });
+  const recorded = f["--merged"] === undefined ? undefined : recordedFindings(f["--merged"]);
+  return (d) => {
+    const list = d.outcomes ?? [];
+    const own = (o: GateOutcomes) => o.gate === gate && o.pr === pr && o.round === round;
+    const entry: GateOutcomes = (recorded && { gate, pr, round, findings: recorded }) || list.find(own) || { gate, pr, round, findings: [] };
+    for (const s of sets) {
+      const found = entry.findings.find((x) => x.id === s.id);
+      if (!found) throw new UsageError(`no finding ${s.id} recorded for ${gate} gate round ${round} on ${pr}`);
+      found.outcome = s.outcome;
+    }
+    const key = (o: GateOutcomes) => `${o.gate === "slice" ? 0 : 1}
+${o.pr}`;
+    d.outcomes = [...list.filter((o) => !own(o)), entry].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) || a.round - b.round);
   };
 }
 
@@ -301,19 +383,22 @@ async function runPlan(args: string[]): Promise<number> {
 }
 
 /**
- * Plans the next Wave, or records a wave, a pull request or a panel round on the wave comment.
+ * Plans the next Wave, or records a wave, a pull request, a panel round or a gate's finding outcomes on the wave
+ * comment.
  *
  * @param args - `plan <epic>` with `--max N`, `--running` with the tickets whose workers the build started and that
  *   have not reported back, and `--json` for the {@link WavePlan} shape; or the Epic (an issue
- *   number in the current repo or an issue URL), then `add`, `pr` or `panel` and that form's flags.
+ *   number in the current repo or an issue URL), then `add`, `pr`, `panel` or `outcomes` and that form's flags.
  * @returns 0 when the plan is printed or the comment written; 2 on a usage error (a `pr` for a ticket no wave holds
- *   included), with the usage on stderr; 1 when `gh` fails or the stored trailer does not decode, with the reason on
+ *   included, and an `outcomes` `--set` naming a finding no entry holds), with the usage on stderr; 1 when `gh` fails,
+ *   the stored trailer does not decode or an `outcomes` `--merged` file cannot be used (the reason names the file), on
  *   stderr.
  * @example
  * ```bash
  * spp wave plan 197 --max 3 --json
  * spp wave 197 add --n 1 --tickets 200,201 --workers w1,w2 --started 2026-11-02T09:00:00Z --edges none
  * spp wave 197 panel --pr https://github.com/syn54x/skills-plus-plus/pull/9 --round 1 --verdict MERGE
+ * spp wave 197 outcomes --gate slice --pr https://github.com/syn54x/skills-plus-plus/pull/9 --round 1 --merged merged.json
  * ```
  */
 export function run(args: string[]): Promise<number> {
@@ -322,7 +407,7 @@ export function run(args: string[]): Promise<number> {
   const known = op !== undefined && Object.hasOwn(FLAGS, op);
   return guarded(() => (known ? `wave ${op}` : "wave"), USAGE, async () => {
     if (epic === undefined) throw new UsageError("");
-    if (!known) throw new UsageError("wave takes add, pr or panel");
+    if (!known) throw new UsageError("wave takes add, pr, panel or outcomes");
     const e = parseIssue(epic);
     const f = Object.fromEntries(flagPairs(rest, [...FLAGS[op], "--by"]));
     const by = f["--by"] === undefined ? undefined : parseBy(f["--by"]);
