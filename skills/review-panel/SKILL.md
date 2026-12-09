@@ -133,7 +133,7 @@ spp findings merge "$ROUND_DIR"/*.json --verified "$ROUND_DIR/verified.jsonl" --
 spp wave "$EPIC" outcomes --gate main --pr "$(gh pr view "$PR" --json url --jq .url)" --round "$R" --merged "$PANEL_DIR/merged-$R.json"
 ```
 
-Ask once whether to post the report as a comment on the pull request. Post only on a yes, with `gh pr comment "$PR" --body-file <file>` (never an approval or a request for changes), then repeat the `spp wave` call, `--pr` included, with `--report <comment URL>`. A report never posted stays on the wave comment as `unposted`. Without an Epic, nothing is recorded.
+Ask once whether to post the report as a comment on the pull request. Post only on a yes, with `gh pr comment "$PR" --body-file <file>` (never an approval or a request for changes), then repeat the `spp wave "$EPIC" panel` call, `--pr` included, with `--report <comment URL>`. A report never posted stays on the wave comment as `unposted`. Without an Epic, nothing is recorded.
 
 Done when every Critical and Important finding in the cut has one line in `$ROUND_DIR/verified.jsonl`, the report is shown, and the round and its outcomes are on the wave comment.
 
