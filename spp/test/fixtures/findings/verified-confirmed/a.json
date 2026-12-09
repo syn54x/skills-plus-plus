@@ -1,0 +1,6 @@
+{
+  "persona": "security",
+  "findings": [
+    { "file": "src/a.ts", "line": 7, "title": "Unescaped input", "severity": "critical", "confidence": 90, "body": "a" }
+  ]
+}

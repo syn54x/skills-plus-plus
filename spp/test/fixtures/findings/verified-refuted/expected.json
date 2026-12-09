@@ -1,0 +1,39 @@
+{
+  "findings": [
+    {
+      "id": "F1",
+      "file": "src/a.ts",
+      "line": 10,
+      "title": "Divides by zero on an empty cart",
+      "severity": "critical",
+      "personas": ["correctness"],
+      "body": "a",
+      "verify": { "answer": "REFUTED", "evidence": "src/a.ts:8 returns 0 when the cart is empty" }
+    },
+    {
+      "id": "F2",
+      "file": "src/b.ts",
+      "line": 5,
+      "title": "Retry is unbounded",
+      "severity": "important",
+      "personas": ["correctness"],
+      "body": "b",
+      "verify": { "answer": "REFUTED", "evidence": "src/b.ts:4 caps the loop at 3 attempts" }
+    },
+    {
+      "id": "F3",
+      "file": "src/c.ts",
+      "line": 1,
+      "title": "Comment has a typo",
+      "severity": "minor",
+      "personas": ["correctness"],
+      "body": "c"
+    }
+  ],
+  "counts": {
+    "severity": { "critical": 1, "important": 1, "minor": 1 },
+    "persona": { "correctness": 3 },
+    "verify": { "confirmed": 0, "refuted": 2 }
+  },
+  "verdict": "MERGE"
+}
