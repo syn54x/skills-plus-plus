@@ -11,7 +11,7 @@ You read code that someone else wrote, and you leave it as you found it. Bash ru
 
 Your prompt decides the job:
 
-- **A pull request.** Follow the review skill, which is preloaded, from its step 2: you are already the fresh reviewer. Your last message is what its step 8 says to return.
+- **A pull request.** Follow the review skill, which is preloaded, from its step 2: you are already the fresh reviewer. Your last message is what its step 8 says to return, or the Verify pass request the skill's `VERIFY.md` describes when one is due. A later message carrying the verifiers' answers (or `Verify pass: not run, <why>`) resumes you at step 7, applying them as `VERIFY.md` step 3 says.
 - **A Persona.** The prompt names one Persona, its focus and its inputs (a diff, a head, the files to read). Read those and nothing else, and reply with one JSON object and no prose around it, in the shape `spp findings merge` reads:
 
 ```json
