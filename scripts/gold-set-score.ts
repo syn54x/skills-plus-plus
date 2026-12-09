@@ -56,13 +56,15 @@ const USAGE =
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 // Where a standing finding's location meets a Gold set `where`: the line distance, or null when they do not match.
-export function matchDistance(where: string, path: string, line: number): number | null {
+// `line` is one line or an inclusive `[a, b]` range; the distance is the gap between the two intervals.
+export function matchDistance(where: string, path: string, line: number | [number, number]): number | null {
   const m = /^(.*?)(?::(\d+)(?:-(\d+))?)?$/.exec(where)!;
   if (m[1].replace(/^\.\//, "") !== path.replace(/^\.\//, "")) return null;
   if (m[2] === undefined) return 0;
   const a = Number(m[2]);
   const b = Number(m[3] ?? m[2]);
-  const d = line < a ? a - line : line > b ? line - b : 0;
+  const [lo, hi] = typeof line === "number" ? [line, line] : line;
+  const d = Math.max(a - hi, lo - b, 0);
   return d <= WINDOW ? d : null;
 }
 
@@ -74,12 +76,13 @@ export function scoreCase(c: Case, standing: string[]): { found: number; real: n
   let found = 0;
   let falseAlarms = 0;
   for (const loc of standing) {
-    const i = loc.lastIndexOf(":");
-    const [path, line] = [loc.slice(0, i < 0 ? undefined : i), Number(loc.slice(i + 1))];
+    const at = /^(.*?)(?::(\d+)(?:-(\d+))?)?$/.exec(loc)!;
+    const path = at[1];
+    const range: [number, number] = at[2] === undefined ? [0, 0] : [Number(at[2]), Number(at[3] ?? at[2])];
     let best = -1;
     let bestD = Infinity;
     free.forEach((g, k) => {
-      const d = matchDistance(g.where, path, Number.isNaN(line) ? 0 : line);
+      const d = matchDistance(g.where, path, range);
       if (d !== null && d < bestD) [best, bestD] = [k, d];
     });
     const [hit] = best < 0 ? [] : free.splice(best, 1);

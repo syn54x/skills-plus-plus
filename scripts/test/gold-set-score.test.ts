@@ -55,6 +55,15 @@ test("matchDistance follows the five-line window", () => {
   assert.equal(matchDistance("./src/a.py:40", "src/a.py", 40), 0);
 });
 
+test("a standing range location matches a Gold range or line by interval distance", () => {
+  const c = kase(1, [finding("F1", "real defect", "src/a.py:40-42")]);
+  assert.deepEqual(scoreCase(c, ["src/a.py:40-42"]), { found: 1, real: 1, falseAlarms: 0 });
+  assert.deepEqual(scoreCase(c, ["src/a.py:47-60"]), { found: 1, real: 1, falseAlarms: 0 });
+  assert.deepEqual(scoreCase(c, ["src/a.py:48-60"]), { found: 0, real: 1, falseAlarms: 1 });
+  assert.deepEqual(scoreCase(c, ["src/a.py:1-35"]), { found: 1, real: 1, falseAlarms: 0 });
+  assert.equal(matchDistance("src/a.py:40", "src/a.py", [30, 35]), 5);
+});
+
 test("a single reply scores found, false alarms and refuted", () => {
   const reply = single(
     "- Critical · [review#9] · src/q.py:1 · x · R1 F9",
