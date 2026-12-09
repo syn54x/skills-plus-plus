@@ -460,6 +460,22 @@ describe("wave outcomes errors", () => {
   }
 });
 
+describe("wave outcomes order", () => {
+  const pull = (n: number) => `https://github.com/acme/shop/pull/${n}`;
+  const entry = (gate: string, n: number, round: number) => ({ gate, pr: pull(n), round, findings: [] });
+
+  test("entries are written slice before main, then by pull request URL, then by round, whatever order they were stored in", async () => {
+    const stored = [entry("main", 40, 2), entry("slice", 31, 2), entry("main", 40, 1), entry("slice", 31, 1), entry("slice", 20, 1)];
+    const comment = { id: 701, body: `<!-- sdd-wave -->\n(rendered)\n${trailer({ waves: [], panel: [], outcomes: stored })}\n` };
+    const dir = scratchCase(["12", "outcomes", "--gate", "main", "--pr", pull(40), "--round", "1", "--merged", "merged.json"], [comment]);
+    writeFileSync(join(dir, "merged.json"), JSON.stringify({ findings: [] }));
+    const r = await runCase("wave", dir);
+    assert.equal(r.code, 0, r.stderr);
+    const order = (readTrailer(body((r.writes as Write[])[0]))?.outcomes as { gate: string; pr: string; round: number }[]).map((o) => [o.gate, o.pr, o.round]);
+    assert.deepEqual(order, [["slice", pull(20), 1], ["slice", pull(31), 1], ["slice", pull(31), 2], ["main", pull(40), 1], ["main", pull(40), 2]]);
+  });
+});
+
 describe("one trailer encoder (ADR 0007)", () => {
   // Every .ts file under spp/src, recursively.
   const sources = (dir: string): string[] =>
