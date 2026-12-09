@@ -1,12 +1,12 @@
 ## What it does
 
-`review` reads one pull request with a reviewer that took no part in writing it, and returns two verdicts: **spec** (did the change deliver what its Sub-issue or One-off asked for, and the Epic above it) and **quality** (is it correct, are its modules deep, does it keep the repo's Laws). It records them on the pull request and posts one review comment. It never edits the code and never approves on GitHub; whoever started it decides what happens next.
+`review` reads one pull request with a reviewer that took no part in writing it, and returns two verdicts: **spec** (did the change deliver what its Sub-issue or One-off asked for, and the Epic above it) and **quality** (is it correct, are its modules deep, does it keep the repo's Laws). It records them on the pull request and posts one review comment. On an Epic's own pull request it gives three verdicts instead: spec, coherence and quality. It never edits the code and never approves on GitHub; whoever started it decides what happens next.
 
 It trusts nothing it did not see run. The author's green tests, the pull request body and its claims are all checked again on the exact head the review read: the reviewer runs the linked issue's Verify block itself through `spp verify`, reads CI with `spp checks`, and holds each line of the body against the branch. `spp verify` runs the block only while it matches what harden pinned, so an edit to the issue after hardening stops the review instead of running unapproved commands. A verdict counts only for that head, so a push during the review sends it back to the start.
 
 ## When to reach for it
 
-Type `/review 57`, or the agent starts it when a task fits: a slice pull request waiting for its gate, a request to review a pull request, a fix round that needs checking, or an Epic's pull request that needs its spec verdict. On the Epic path, `build` calls it as the slice gate for every Sub-issue, so most of its runs happen there.
+Type `/review 57`, or the agent starts it when a task fits: a slice pull request waiting for its gate, a request to review a pull request, a fix round that needs checking, or an Epic's pull request that needs its main gate. On the Epic path, `build` calls it as the slice gate for every Sub-issue, so most of its runs happen there.
 
 | Your situation | Use |
 | --- | --- |
@@ -54,6 +54,9 @@ When the slice changes code, the reviewer also runs `ponytail-review` on the sam
 
 **Why does the comment list a finding as refuted?**
 Before a verdict fails, each Critical and Important finding goes to its own verifier, which reads the lines it names and answers confirmed or refuted with the line or command that settled it. A refuted finding stays in the comment as a `- REFUTED` line with that evidence, so you can check the call, but it fails no verdict: a false finding would otherwise cost a whole fix round. When a verifier gives no usable answer, the finding counts, so a doubt never removes one. The comment's `Verify pass:` line gives the tally, and on an Epic's slices each outcome is recorded on the wave comment.
+
+**What does review do on an Epic's pull request?**
+It judges everything the integration branch changed and gives three verdicts. Spec checks every user story and Implementation Decision of the Epic. Coherence checks that Sub-issues agree wherever one consumed what another produced. Quality judges the whole diff for correctness, tests, depth and Laws, and also reports a test the branch added that another test already covers, naming the test to keep. Three more checks run only when the diff touches what they guard: security, data migrations and API contracts, and the comment's `Focuses:` line names those that ran. Each Critical and Important finding goes through the **Verify pass** before it fails a verdict, as on a slice. After a fix round, the next review reads the combined diff of every fix since the head it last read, once, so it can catch two fixes that break each other. For a large Epic, `build` still runs `review-panel` at this gate for now.
 
 **What happens after a fix round?**
 The next review is scoped: it reads only the commits since the head it last reviewed, marks each earlier finding addressed or not, and looks for anything the fix broke. Verify and CI run again on the new head.
