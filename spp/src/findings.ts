@@ -47,10 +47,17 @@ export type Merged = {
   law?: string;
   /** The finding's text. */
   body: string;
+  /** The Verify pass's answer, present only when one was given for this finding. */
+  verify?: { answer: Verification["answer"]; evidence: string };
 };
+/**
+ * One Verify pass answer, one JSON object per line of the `--verified` file: the verifier's reply on one Critical or
+ * Important merged finding, which it names by `id` and repeats the `title` of. A REFUTED finding counts toward no verdict.
+ */
+export type Verification = { id: string; title: string; answer: "CONFIRMED" | "REFUTED"; evidence: string };
 export type MergeResult = {
   findings: Merged[];
-  counts: { severity: Record<string, number>; persona: Record<string, number> };
+  counts: { severity: Record<string, number>; persona: Record<string, number>; verify?: { confirmed: number; refuted: number } };
   dropped: number; // findings under MIN_CONFIDENCE, which never reach the list
   recheck: string[]; // ids of merged findings that absorbed a finding from a `rechecks` input
   lines: Record<string, number[]>; // for each merged id, the distinct lines its findings sat on, ascending
@@ -108,12 +115,14 @@ export const CAP_ROUND = 3;
 
 // The first row that holds wins (skills/review-panel/VERDICT.md). A finding titled `ticket-mandated:` is what the
 // ticket asked for, so it never sends a worker to undo it: it is a person's call at any severity.
+// A finding the Verify pass refuted counts toward no row, whatever its severity or tag.
 export function panelVerdict(result: MergeResult, r: Readings): PanelVerdict {
-  const mandated = result.findings.filter((f) => /^ticket-mandated:/i.test(f.title));
-  const critical = result.findings.filter((f) => f.severity === "critical" && !mandated.includes(f));
+  const standing = result.findings.filter((f) => f.verify?.answer !== "REFUTED");
+  const mandated = standing.filter((f) => /^ticket-mandated:/i.test(f.title));
+  const critical = standing.filter((f) => f.severity === "critical" && !mandated.includes(f));
   const broken = r.spec === "fail" || r.coherence === "fail" || r.verify === "fail" || r.checks === "fail" || r.missing.length > 0 || critical.length > 0;
   if (broken) return r.round >= CAP_ROUND ? "HUMAN DECISION" : "FIX FIRST";
-  const open = result.findings.some((f) => f.severity === "important") || r.checks === "pending" || mandated.length > 0;
+  const open = standing.some((f) => f.severity === "important") || r.checks === "pending" || mandated.length > 0;
   return open ? "HUMAN DECISION" : "MERGE";
 }
 
@@ -186,6 +195,38 @@ export function mergeFindings(inputs: PersonaFindings[], rechecks: ReadonlySet<P
   const severity = Object.fromEntries(SEVERITIES.map((s) => [s, findings.filter((f) => f.severity === s).length]));
   const persona = Object.fromEntries([...new Set(inputs.map((p) => p.persona))].sort(cmp).map((p) => [p, findings.filter((f) => f.personas.includes(p)).length]));
   return { findings, counts: { severity, persona }, dropped: all.length - kept.length, recheck, lines };
+}
+
+/**
+ * Puts the Verify pass's answers (`text`, JSON Lines, blank lines ignored) on the merged findings and tallies them in
+ * `counts.verify`. Throws an Error naming `where` and the line when a line is not JSON, `answer` is not CONFIRMED or
+ * REFUTED, `evidence` is empty, `id` names no Critical or Important finding, `title` differs from its finding's, or an
+ * `id` is answered twice.
+ */
+export function applyVerifications(result: MergeResult, text: string, where: string): MergeResult {
+  const answers = new Map<string, Merged["verify"]>();
+  text.split("\n").forEach((raw, i) => {
+    if (!raw.trim()) return;
+    const bad = (what: string): never => {
+      throw new Error(`${where}:${i + 1}: ${what}`);
+    };
+    let v: Partial<Record<keyof Verification, unknown>> = {};
+    try {
+      v = JSON.parse(raw);
+    } catch {
+      bad("not JSON");
+    }
+    if (v?.answer !== "CONFIRMED" && v?.answer !== "REFUTED") bad("answer must be CONFIRMED or REFUTED");
+    if (typeof v.evidence !== "string" || !v.evidence.trim()) bad("evidence must be a non-empty string");
+    const f = result.findings.find((m) => m.id === v.id && m.severity !== "minor");
+    if (!f) bad(`id ${JSON.stringify(v.id)} names no critical or important finding`);
+    else if (v.title !== f.title) bad(`title does not match ${f.id}'s title`);
+    else if (answers.has(f.id)) bad(`${f.id} is answered twice`);
+    else answers.set(f.id, { answer: v.answer as Verification["answer"], evidence: v.evidence as string });
+  });
+  const findings = result.findings.map((f) => (answers.has(f.id) ? { ...f, verify: answers.get(f.id) } : f));
+  const confirmed = [...answers.values()].filter((a) => a?.answer === "CONFIRMED").length;
+  return { ...result, findings, counts: { ...result.counts, verify: { confirmed, refuted: answers.size - confirmed } } };
 }
 
 // A path git quoted (non-ASCII or special characters, core.quotePath): drop the quotes and decode \ooo bytes and \" \\ \t \n.

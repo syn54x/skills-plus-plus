@@ -211,18 +211,19 @@ describe("verdict flags", () => {
     const dir = mkdtempSync(join(tmpdir(), "spp-verdict-"));
     writeFileSync(join(dir, "args"), args.join("\n") + "\n");
     writeFileSync(join(dir, "a.json"), JSON.stringify(one(severity)));
+    writeFileSync(join(dir, "verified.jsonl"), JSON.stringify({ id: "F1", title: "t", answer: "CONFIRMED", evidence: "src/a.ts:1" }) + "\n");
     return dir;
   }
   const readings = ["--spec", "pass", "--coherence", "pass", "--verify", "pass", "--checks", "pass"];
 
   test("the text view ends with a Verdict line", async () => {
-    const r = await runCase("findings", caseDir(["merge", "--verdict", "1", ...readings, "a.json"]));
+    const r = await runCase("findings", caseDir(["merge", "--verdict", "1", ...readings, "--verified", "verified.jsonl", "a.json"]));
     assert.equal(r.code, 0, r.stderr);
     assert.equal(r.stdout.trimEnd().split("\n").at(-1), "Verdict: HUMAN DECISION");
   });
 
   test("--json adds the verdict to the output", async () => {
-    const r = await runCase("findings", caseDir(["merge", "--json", "--verdict", "1", ...readings, "--missing", "security,reliability", "a.json"]));
+    const r = await runCase("findings", caseDir(["merge", "--json", "--verdict", "1", ...readings, "--missing", "security,reliability", "--verified", "verified.jsonl", "a.json"]));
     assert.equal(r.code, 0, r.stderr);
     assert.equal((r.json as { verdict: string }).verdict, "FIX FIRST");
   });
@@ -434,7 +435,8 @@ describe("--fix-diff", () => {
 
   test("stdout is byte-identical with and without --fix-diff, including --json --verdict", () => {
     const c = setup({ "persona-correctness.json": [finding("src/a.ts", 11)] });
-    const base = ["persona-correctness.json", "--json", "--verdict", "2", "--spec", "pass", "--coherence", "pass", "--verify", "pass", "--checks", "pass"];
+    writeFileSync(join(c.dir, "verified.jsonl"), JSON.stringify({ id: "F1", title: "problem at 11", answer: "CONFIRMED", evidence: "src/a.ts:11" }) + "\n");
+    const base = ["persona-correctness.json", "--json", "--verdict", "2", "--spec", "pass", "--coherence", "pass", "--verify", "pass", "--checks", "pass", "--verified", "verified.jsonl"];
     const a = merge(c, base);
     const b = merge(c, [...base, "--fix-diff", "fix-2.patch"]);
     assert.equal(b.code, 0);
