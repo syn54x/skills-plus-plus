@@ -427,7 +427,7 @@ describe("parseRacedFindings", () => {
   test("a bad entry throws an Error that starts with the file", () => {
     const bad = [
       raced({ line: undefined }), raced({ severity: undefined }), raced({ source: "panel" }), raced({ id: "X1" }), raced({ verify: { answer: "MAYBE", evidence: "e" } }),
-      raced({ source: "both", next: "N1" }), raced({ source: "both", next: ["N1"], nextFindings: [{ ...side, id: "F1" }] }), raced({ source: "both", next: ["N1"], nextFindings: [{ ...side, severity: "high" }] }),
+      raced({ source: "both", next: "N1" }), raced({ source: "both", next: ["F1"] }), raced({ source: "both", next: ["N1"], nextFindings: [{ ...side, id: "F1" }] }), raced({ source: "both", next: ["N1"], nextFindings: [{ ...side, severity: "high" }] }),
     ];
     for (const f of bad) assert.throws(() => parseRacedFindings({ findings: [f] }, "m.json"), /^Error: m\.json: /, JSON.stringify(f));
   });

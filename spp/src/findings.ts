@@ -299,7 +299,7 @@ export function parseRacedFindings(json: unknown, where: string): RacedFinding[]
   return listOf(json, where, (f, at): RacedFinding => {
     const m = mergedOf(f, at, /^[FN][1-9]\d*$/, "F<n> or N<n>");
     if (!SOURCES.includes(f.source as Source)) at(`source must be one of ${SOURCES.join(", ")}`);
-    if (f.next !== undefined && !isStrings(f.next)) at("next must be a list of N<n> ids");
+    if (f.next !== undefined && !(isStrings(f.next) && (f.next as string[]).every((id) => /^N[1-9]\d*$/.test(id)))) at("next must be a list of N<n> ids");
     if (f.nextFindings !== undefined && !Array.isArray(f.nextFindings)) at("nextFindings must be a list");
     const sides = (f.nextFindings as Record<string, unknown>[] | undefined)?.map((n, j): NextSide => {
       const side: Check = (what) => at(`nextFindings[${j}].${what}`);

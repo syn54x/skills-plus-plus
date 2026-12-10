@@ -48,15 +48,42 @@ export type RaceRecord = {
   /** Each review's verdict per round and its summed cost. */
   reviews: Record<"review" | "review-next", { verdicts: string[]; tokens: number | null; minutes: number | null }>;
   /** Every finding of every noted round. */
-  findings: { source: RaceSource; severity: Severity; outcome: "raised" | "confirmed" | "refuted" | "fixed" | "dismissed"; round: number; head?: string; path?: string; line?: number; words?: string }[];
+  findings: {
+    source: RaceSource;
+    severity: Severity;
+    outcome: "raised" | "confirmed" | "refuted" | "fixed" | "dismissed";
+    round: number;
+    head?: string;
+    path?: string;
+    line?: number;
+    words?: string;
+    /**
+     * On a shared (`both`) finding, review-next's side of each finding folded into it, with that side's own severity and
+     * outcome; under Full Detail also its `N<n>` id, line and words. The finding's own fields are today's side.
+     */
+    nextFindings?: { severity: Severity; outcome: "raised" | "confirmed" | "refuted" | "fixed" | "dismissed"; id?: string; line?: number; words?: string }[];
+  }[];
   /** The pull request's `owner/repo`, under Full Detail. */
   repo?: string;
   /** The pull request's number, under Full Detail. */
   pr?: number;
 };
 
-/** A finding as a note keeps it: what the `--race` output gave, and its first outcome. */
-export type NotedFinding = { id: string; source: RaceSource; severity: Severity; file: string; line: number; title: string; body: string; outcome: RaceOutcome };
+/**
+ * A finding as a note keeps it: what the `--race` output gave, and its first outcome. A shared finding's fields are
+ * today's side, and `nextFindings` holds review-next's side of each finding folded into it, each with its own first outcome.
+ */
+export type NotedFinding = {
+  id: string;
+  source: RaceSource;
+  severity: Severity;
+  file: string;
+  line: number;
+  title: string;
+  body: string;
+  outcome: RaceOutcome;
+  nextFindings?: { id: string; severity: Severity; line: number; title: string; body: string; outcome: RaceOutcome }[];
+};
 
 /** One review's cost in a round, as the harness reported it; `null` when it reported none. */
 export type Cost = { tokens: number | null; minutes: number | null };
@@ -148,7 +175,10 @@ export function readMerged(path: string): NotedFinding[] {
   } catch (e) {
     throw new Error(`${path}: ${e instanceof Error ? e.message : String(e)}`);
   }
-  return parseRacedFindings(json, path).map((f) => ({ id: f.id, source: f.source, severity: f.severity, file: f.file, line: f.line, title: f.title, body: f.body, outcome: firstOutcome(f) }));
+  return parseRacedFindings(json, path).map((f) => ({
+    id: f.id, source: f.source, severity: f.severity, file: f.file, line: f.line, title: f.title, body: f.body, outcome: firstOutcome(f),
+    ...(f.nextFindings && { nextFindings: f.nextFindings.map((n) => ({ id: n.id, severity: n.severity, line: n.line, title: n.title, body: n.body, outcome: firstOutcome(n) })) }),
+  }));
 }
 
 /** A finding's words: its title, then its body with every fenced block taken out and whitespace runs folded to one space. */
@@ -203,21 +233,34 @@ export function buildRecord(
   ) as RaceRecord["reviews"];
   const findings: RaceRecord["findings"] = notes.flatMap((n) => {
     const entry = outcomes.find((o) => o.gate === n.gate && samePr(o.pr, n.pr) && o.round === n.round);
-    return n.findings.map((f) => ({
-      source: f.source,
-      severity: f.severity,
-      outcome: entry?.findings.find((e) => e.id === f.id)?.outcome ?? f.outcome,
-      round: n.round,
-      ...(full && { head: n.head, path: f.file, line: f.line, words: findingWords(f.title, f.body) }),
-    }));
+    return n.findings.map((f) => {
+      const recorded = entry?.findings.find((e) => e.id === f.id);
+      // Each side keeps its own outcome: the wave comment's for that side, else the note's.
+      const sides = f.nextFindings?.map((s) => ({
+        severity: s.severity,
+        outcome: recorded?.nextFindings?.find((e) => e.id === s.id)?.outcome ?? s.outcome,
+        ...(full && { id: s.id, line: s.line, words: findingWords(s.title, s.body) }),
+      }));
+      return {
+        source: f.source,
+        severity: f.severity,
+        outcome: recorded?.outcome ?? f.outcome,
+        round: n.round,
+        ...(full && { head: n.head, path: f.file, line: f.line, words: findingWords(f.title, f.body) }),
+        ...(sides?.length && { nextFindings: sides }),
+      };
+    });
   });
   const data: RaceRecord = { record: 1, key: opts.key, version: opts.version, gate, mode: opts.mode, auto: opts.auto, reviews, findings, ...(full && { repo: opts.repo, pr: opts.pr }) };
 
   const counts = new Map<string, number>();
-  for (const f of findings) {
-    const k = `| ${f.round} | ${f.source} | ${f.severity} | ${f.outcome} |`;
+  // A shared finding's review-next sides count as their own rows, under the source `both, review-next side`.
+  for (const [round, source, f] of findings.flatMap((f) => [[f.round, f.source, f] as const, ...(f.nextFindings ?? []).map((s) => [f.round, "both, review-next side", s] as const)])) {
+    const k = `| ${round} | ${source} | ${f.severity} | ${f.outcome} |`;
     counts.set(k, (counts.get(k) ?? 0) + 1);
   }
+  const sideLines = (f: RaceRecord["findings"][number]) =>
+    (f.nextFindings ?? []).map((s) => `  - review-next side ${s.id}, ${s.severity}, ${s.outcome}, line ${s.line}: ${codeSpan(s.words!)}`);
   const sections = [
     `**Race record** of one raced pull request at the ${gate} gate, built by spp race ${opts.version} (record format 1).`,
     [
@@ -231,7 +274,7 @@ export function buildRecord(
     !findings.length
       ? "**Findings:** none"
       : full
-        ? ["**Findings:**", "", ...findings.map((f) => `- Round ${f.round}, ${f.source}, ${f.severity}, ${f.outcome}, at ${f.head}, ${codeSpan(f.path!)} line ${f.line}: ${codeSpan(f.words!)}`)].join("\n")
+        ? ["**Findings:**", "", ...findings.flatMap((f) => [`- Round ${f.round}, ${f.source}, ${f.severity}, ${f.outcome}, at ${f.head}, ${codeSpan(f.path!)} line ${f.line}: ${codeSpan(f.words!)}`, ...sideLines(f)])].join("\n")
         : ["| Round | Source | Severity | Outcome | Findings |", "| --- | --- | --- | --- | --- |", ...[...counts].map(([k, n]) => `${k} ${n} |`)].join("\n"),
   ];
   return { render: sections.join("\n\n"), data };
