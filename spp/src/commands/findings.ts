@@ -15,8 +15,8 @@
  * and counts toward no row of the verdict; a CONFIRMED one counts as before. Each answered finding gains
  * `verify: { answer, evidence }` and `counts` gains `verify: { confirmed, refuted }`; the text view ends each answered
  * finding with a `  Verify: <answer> <evidence>` line and adds `Verified: confirmed <n>, refuted <n>` after the dropped
- * count. With `--verdict`, every Critical and Important finding needs an answer: when any has none, the command prints
- * `unverified: <id>, <id>` on stderr and nothing on stdout, and exits 1. Without `--verified`, stdout is unchanged.
+ * count. A finding with no answer counts as it does without `--verified`, whether `--verified` is absent or answers only
+ * some findings. Without `--verified`, stdout is unchanged.
  * `--fix-diff` names the patch of the fixes the round reviewed: each merged finding with any of its findings on a line
  * that patch added or changed, and not merged with a `recheck-` file's finding, records a `fix-regression` Signal (the Signal gates apply),
  * and a line on stderr says whether it was recorded. Each merge with `--fix-diff` also records one run of
@@ -64,8 +64,7 @@ flags are the readings the verdict also depends on; --missing names Personas tha
 Each answers one critical or important finding; a REFUTED one stays listed but counts toward no verdict. --json adds
 "verify": { answer, evidence } to each answered finding and counts.verify { confirmed, refuted }; the text view adds
 "  Verify: <answer> <evidence>" lines and a "Verified: confirmed <n>, refuted <n>" line. A bad line exits 1 naming
-the file and line. With --verdict, every critical and important finding needs an answer, or the command exits 1 with
-"unverified: <id>, <id>" on stderr and nothing on stdout.
+the file and line. A finding with no answer counts as it does without --verified.
 --fix-diff <file> is the patch of the fixes made since the previous round. A merged finding with any of its findings
 on a line it added or changed, and not merged with a finding from a recheck-* file, records a fix-regression Signal; stderr gets one
 "fix-regression <id> recorded" or "fix-regression <id> not recorded: <reason>" line per such finding.
@@ -167,11 +166,10 @@ async function recordRegressions(result: MergeResult, patch: string, name: strin
  *   `--verdict <round>` with `--spec pass|fail`, `--coherence pass|fail`, `--verify pass|fail`,
  *   `--checks pass|fail|pending|none` and optionally `--missing name,name` (Personas that never reported). Apart from those, `--fix-diff <file>` records
  *   fix regressions as described above, and `--verified <file>` gives the Verify pass's answers, one
- *   {@link Verification} per line, which a `--verdict` run needs for every Critical and Important finding.
+ *   {@link Verification} per line; a finding with no answer counts as it does without `--verified`.
  * @returns 0 when it printed the merged list; 2 on a usage error, with the usage on stderr; 1 when a file cannot be
  *   read (the `--fix-diff` patch and the `--verified` answers included), does not hold Persona findings, or holds a
- *   bad answer line, with the reason on stderr; 1 with `unverified: <id>, <id>` on stderr and nothing on stdout when
- *   `--verdict` is given and a Critical or Important finding has no answer.
+ *   bad answer line, with the reason on stderr.
  * @example
  * ```bash
  * spp findings merge correctness.json security.json --json
@@ -206,12 +204,6 @@ export function run(args: string[]): Promise<number> {
     const verified = values.get("--verified");
     const merged = mergeFindings(inputs, new Set(inputs.filter((_, i) => basename(files[i]).startsWith("recheck-"))));
     const result = verified === undefined ? merged : applyVerifications(merged, read(verified), verified);
-    // The Verify pass gates the verdict: no Critical or Important finding counts, or is waved through, unanswered.
-    const unverified = result.findings.filter((f) => f.severity !== "minor" && !f.verify).map((f) => f.id);
-    if (r && unverified.length) {
-      process.stderr.write(`unverified: ${unverified.join(", ")}\n`);
-      return 1;
-    }
     const verdict = r && panelVerdict(result, r);
     const out: PanelFindings = { findings: result.findings, counts: result.counts, ...(verdict && { verdict }) };
     if (json) process.stdout.write(JSON.stringify(out, null, 2) + "\n");
