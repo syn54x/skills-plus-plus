@@ -42,4 +42,4 @@ The [command reference](reference/spp/index.md) has a page per command: what it 
 | Gate | [`lint ticket`](reference/spp/lint.md), [`verify`](reference/spp/verify.md), [`merge`](reference/spp/merge.md), [`findings merge`](reference/spp/findings.md), [`guard worktree`](reference/spp/guard.md), [`feedback check`](reference/spp/feedback.md) |
 | Read a pull request's gate | [`gate`](reference/spp/gate.md) |
 | Record and list Signals | [`signal`](reference/spp/signal.md), [`feedback pending`](reference/spp/feedback.md) |
-| Note and file Race records | [`race note`](reference/spp/race.md), [`race file`](reference/spp/race.md) |
+| Note, file and skip Race records | [`race note`](reference/spp/race.md), [`race file`](reference/spp/race.md), [`race pending`](reference/spp/race.md), [`race skip`](reference/spp/race.md) |

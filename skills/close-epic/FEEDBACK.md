@@ -32,7 +32,7 @@ A run that is not an **Attended session** (CI, a `claude -p` script, a scheduled
 
 ## The checkpoint
 
-`spp feedback checkpoint` lists the pending candidates and prints the steps for each: file it, show its preview, skip it or leave it for later. When nothing is pending, or the run is not collecting, it prints nothing. It runs at:
+`spp feedback checkpoint` lists the pending candidates and prints the steps for each: file it, show its preview, skip it or leave it for later. After them it lists the pending **Race records** (`spp race pending`), one for each raced pull request with a round noted since it was last filed, and prints the same four steps for each, through `spp race file` and `spp race skip`. When nothing is pending, or the run is not collecting, it prints nothing. It runs at:
 
 - the end of a Wave in `/build`;
 - the end of a `/build` run (a One-off's hand-over, or an Epic's last Wave end);
@@ -118,13 +118,17 @@ It finds the open grouped issue for the fingerprint, or creates one titled `<ski
 
 ## Race records
 
-A **Race record** reports one raced pull request back to spp, under the same rules as Skill feedback. It has two forms:
+A **Race record** reports one raced pull request back to spp, under the same rules as Skill feedback. It has four forms:
 
 ```bash
 spp race note "$EPIC" --gate slice --pr "$PR_URL" --round 1 --head "$SHA" --merged merged.json \
   --review-verdict spec=pass,quality=fail --next-verdict spec=pass,quality=pass --review-tokens 310000 --review-minutes 4.5
 spp race file "$PR_URL"
+spp race pending
+spp race skip "$PR_URL"
 ```
+
+`pending` lists one `<pull request URL> <gate> <epic issue URL>` line per pending record, and `skip` drops a pull request's record for good. Both read only the local race log, so they run anywhere.
 
 `building` runs `note` once per raced round, after both reviews return. It keeps the round in a local race log beside the Signal log and writes nothing to GitHub. Under `CI`, under Off or outside an Attended session it notes nothing and exits 0. `--merged` is the round's `spp findings merge ... --json --race` file. A cost flag left out is recorded as not recorded, never as 0.
 
