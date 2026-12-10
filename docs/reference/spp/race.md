@@ -19,6 +19,8 @@
 - `spp race pending` lists the pending Race records of the checkout's repo, one per raced pull request with a round
   noted since it was last filed. `spp feedback checkpoint` offers them after the Skill feedback candidates.
 - `spp race skip <pull request URL>` drops a pull request's Race record for good, so no later round offers it again.
+- `spp race totals` reads every filed Race record and prints, for the Slice gate and the Main gate, how many there are
+  and, per review, the findings it raised that were fixed or turned out false alarms, and its cost. It computes no bar.
 
 ## Functions
 
@@ -76,6 +78,20 @@ For `note`: `noted <pull request URL> round <R>` and exit 0, with no `gh` call. 
   A pull request the race log holds no note for exits 1 with `spp race skip: no Race record noted for <pull request
   URL>` on stderr. It posts nothing, so it runs anywhere.
 
+  For `totals`: it reads every issue on syn54x/skills-plus-plus (open or closed, whoever opened it, labelled or not)
+  whose title starts with `Race records: ` and whose body starts with `<!-- spp-race/1 -->`, and on each every comment
+  (whoever wrote it) that starts with `<!-- spp-race-record -->`, every page of both. Stdout is a `Slice gate: <n> Race
+  record(s)` block then a `Main gate:` block, each with a `review` line and a `review-next` line reading `fixed <n>,
+  false alarms <n>, cost <n> tokens, <m> minutes`. A finding counts as fixed when its outcome is `fixed` and as a
+  false alarm when it is `refuted` or `dismissed`, for the review that raised it (both, when its source is `both`);
+  `raised` and `confirmed` count as neither. Cost sums what the gate's records recorded, a `null` left out and
+  counted as ` (<n> not recorded)` after the unit. No rate, ratio or verdict is printed and the exit code never
+  depends on the numbers. A record comment that does not decode to a record of format 1 with a gate of `slice` or
+  `main` is left out of every sum and adds one `spp race totals: skipped <n> unreadable Race records` line on stderr,
+  still exit 0. It files nothing, so it prints the same under any Self-improvement mode, under `CI` and outside an
+  Attended session. A failing `gh` call exits 1 with one `spp race totals: <reason>` line and no totals; any
+  argument after `totals` is a usage error.
+
   Every form exits 1 on a usage error, with the usage on stderr.
 
 #### Example
@@ -87,6 +103,7 @@ spp race file https://github.com/acme/app/pull/31
 spp race file https://github.com/acme/app/pull/31 --confirm 9b1c0d2e3f4a
 spp race pending
 spp race skip https://github.com/acme/app/pull/31
+spp race totals
 ```
 
 ## Variables
@@ -106,6 +123,7 @@ usage: spp race note <epic> --gate slice|main --pr <pull request URL> --round <R
        spp race file <pull request URL> [--confirm <hash>]
        spp race pending
        spp race skip <pull request URL>
+       spp race totals
 <verdict> is name=value[,name=value...]: spec, coherence and quality each pass or fail, panel MERGE, "FIX FIRST" or "HUMAN DECISION".
 ```
 
