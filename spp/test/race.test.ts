@@ -697,7 +697,7 @@ describe("spp race totals", () => {
     [ALL_COMMENTS(901)]: { stdout: lines(comment(main1)) },
   };
   const COLUMNS =
-    "Fixed: the author fixed the finding. False alarms: refuted by a verifier or dismissed by a person; a finding only review raised has no verifier, so for review this is the dismissals alone.\n";
+    "Fixed: the author fixed the finding. False alarms: refuted by a verifier or dismissed by a person. A shared finding counts for each review by its own side, and review has no verifier, so its false alarms are dismissals alone.\n";
   // A review's two lines, the trusted authors' sums then everyone's, the same text unless `everyone` differs.
   const both = (review: string, trusted: string, everyone = trusted) => [`  ${review}: ${trusted} (trusted authors)`, `  ${review}: ${everyone} (everyone)`];
   const HAPPY_OUT =
@@ -758,18 +758,55 @@ describe("spp race totals", () => {
     assert.doesNotMatch(r.stdout, /%|rate|winner|pass|fail/i);
   });
 
-  test("one pull request's record filed on two issues by one author counts once, the latest comment winning", async () => {
-    const stale = { ...slice1, findings: [] };
-    const gh = {
-      ...issues([900, "Race records: abc", ISSUE_BODY], [901, "Race records: acme/app", ISSUE_BODY]),
-      [ALL_COMMENTS(900)]: { stdout: lines([comment(slice1), "lead", "MEMBER", "2026-03-01T00:00:00Z"]) },
-      [ALL_COMMENTS(901)]: { stdout: lines([comment(stale), "lead", "MEMBER", "2026-02-01T00:00:00Z"], [comment(slice1), "other", "MEMBER", "2026-01-01T00:00:00Z"]) },
+  for (const order of ["newer read first", "older read first"]) {
+    test(`one pull request's record filed on two issues by one author counts once, the latest comment winning (${order})`, async () => {
+      const stale = { ...slice1, findings: [] };
+      const newer = [comment(slice1), "lead", "MEMBER", "2026-03-01T00:00:00Z"] as [string, string, string, string];
+      const older = [comment(stale), "lead", "MEMBER", "2026-02-01T00:00:00Z"] as [string, string, string, string];
+      const [first, second] = order === "newer read first" ? [newer, older] : [older, newer];
+      const gh = {
+        ...issues([900, "Race records: abc", ISSUE_BODY], [901, "Race records: acme/app", ISSUE_BODY]),
+        [ALL_COMMENTS(900)]: { stdout: lines(first) },
+        [ALL_COMMENTS(901)]: { stdout: lines(second, [comment(slice1), "other", "MEMBER", "2026-01-01T00:00:00Z"]) },
+      };
+      const r = await race(checkout(), ["totals"], gh);
+      assert.equal(r.code, 0, r.stderr);
+      // lead's two comments with slice1's key are one record (the March one, with its findings); other's is a second.
+      const expected = ["Slice gate: 2 Race records, 2 from trusted authors", ...both("review", "fixed 2, false alarms 2, cost 200 tokens, 3.0 minutes")].join("\n") + "\n";
+      assert.ok(r.stdout.startsWith(expected), r.stdout);
+    });
+  }
+
+  test("a shared finding counts today's side for review and each review-next side for review-next; one filed before the sides were kept counts for both", async () => {
+    const shared = {
+      ...rec("slice", { tokens: 1, minutes: 1 }, { tokens: 1, minutes: 1 }, []),
+      findings: [
+        { source: "both", severity: "minor", outcome: "raised", round: 1, nextFindings: [{ severity: "critical", outcome: "fixed" }] },
+        { source: "both", severity: "important", outcome: "dismissed", round: 1, nextFindings: [{ severity: "minor", outcome: "refuted" }, { severity: "important", outcome: "fixed" }] },
+        { source: "both", severity: "important", outcome: "fixed", round: 2 },
+      ],
     };
+    const gh = { ...issues([900, "Race records: abc", ISSUE_BODY]), [ALL_COMMENTS(900)]: { stdout: lines(comment(shared)) } };
     const r = await race(checkout(), ["totals"], gh);
     assert.equal(r.code, 0, r.stderr);
-    // lead's two comments with slice1's key are one record (the March one, with its findings); other's is a second.
-    const expected = ["Slice gate: 2 Race records, 2 from trusted authors", ...both("review", "fixed 2, false alarms 2, cost 200 tokens, 3.0 minutes")].join("\n") + "\n";
+    // review: the old shared finding fixed, the dismissed one a false alarm. review-next: two fixed sides plus the old
+    // finding, and the refuted side, which is never review's.
+    const expected = [
+      "Slice gate: 1 Race record, 1 from trusted authors",
+      ...both("review", "fixed 1, false alarms 1, cost 1 tokens, 1.0 minutes"),
+      ...both("review-next", "fixed 3, false alarms 1, cost 1 tokens, 1.0 minutes"),
+    ].join("\n") + "\n";
     assert.ok(r.stdout.startsWith(expected), r.stdout);
+  });
+
+  test("a record whose shared finding has wrongly typed review-next sides is unreadable", async () => {
+    const withSides = (nextFindings: unknown) => ({ ...slice1, findings: [{ source: "both", severity: "minor", outcome: "raised", round: 1, nextFindings }] });
+    const bad = [withSides("x"), withSides([null]), withSides([{ severity: "huge", outcome: "fixed" }]), withSides([{ severity: "minor", outcome: "won" }])];
+    const gh = { ...issues([900, "Race records: abc", ISSUE_BODY]), [ALL_COMMENTS(900)]: { stdout: lines(comment(slice1), ...bad.map(comment)) } };
+    const r = await race(checkout(), ["totals"], gh);
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(r.stderr, "spp race totals: skipped 4 unreadable Race records\n");
+    assert.ok(r.stdout.startsWith(SLICE1_ONLY), r.stdout);
   });
 
   test("every author's records count, and those by the gh user or an OWNER, MEMBER or COLLABORATOR are also totalled apart", async () => {

@@ -132,9 +132,13 @@ const usage = (sub: string | null, e?: UsageError) => (process.stderr.write((sub
  *   trusted authors` block then a `Main gate:` block, each with two `review` lines and two `review-next` lines reading
  *   `fixed <n>, false alarms <n>, cost <n> tokens, <m> minutes`, the first ending ` (trusted authors)` and the second `
  *   (everyone)`, then one line saying what the columns hold. A finding counts as fixed when its outcome is `fixed` and
- *   as a false alarm when it is `refuted` or `dismissed`, for the review that raised it (both, when its source is
- *   `both`); `raised` and `confirmed` count as neither. A finding only `review` raised has no verifier, so its false
- *   alarms are the ones a person dismissed, while `review-next`'s also hold those its verifier refuted. Cost sums what the gate's records recorded, a `null` left out and
+ *   as a false alarm when it is `refuted` or `dismissed`, for the review that raised it; `raised` and `confirmed`
+ *   count as neither. A shared finding (`both`) counts its own outcome, today's side, for `review`, and the outcome of
+ *   each of its `nextFindings` for `review-next`, so a refuted review-next side is never `review`'s false alarm; one
+ *   filed before records kept the sides has no `nextFindings` and counts its outcome for both. A record whose
+ *   `nextFindings` is not a list of objects with a known severity and outcome is unreadable. `review` has no verifier,
+ *   so its false alarms are the ones a person dismissed, while `review-next`'s also hold those its verifier refuted.
+ *   Cost sums what the gate's records recorded, a `null` left out and
  *   counted as ` (<n> not recorded)` after the unit. No rate, ratio or verdict is printed and the exit code never
  *   depends on the numbers. A record comment that does not decode to a record of format 1 with a gate of `slice` or
  *   `main` is left out of every sum and adds one `spp race totals: skipped <n> unreadable Race records` line on stderr,
@@ -195,9 +199,16 @@ function raceTotals(records: RaceRecord[]): Record<"slice" | "main", GateTotals>
       if (cost.minutes === null) s.minutesMissing++;
       else s.minutes += cost.minutes;
       for (const f of r.findings) {
-        if (f.source !== review && f.source !== "both") continue;
-        if (f.outcome === "fixed") s.fixed++;
-        else if (f.outcome === "refuted" || f.outcome === "dismissed") s.falseAlarms++;
+        // A shared finding's own outcome is today's side; review-next's sides, when the record keeps them, are its own.
+        // A record filed before the sides were kept counts the shared finding for both reviews.
+        const outcomes =
+          f.source === review || (f.source === "both" && (review === "review" || !f.nextFindings)) ? [f.outcome]
+          : f.source === "both" ? f.nextFindings!.map((n) => n.outcome)
+          : [];
+        for (const outcome of outcomes) {
+          if (outcome === "fixed") s.fixed++;
+          else if (outcome === "refuted" || outcome === "dismissed") s.falseAlarms++;
+        }
       }
     }
   }
@@ -206,6 +217,9 @@ function raceTotals(records: RaceRecord[]): Record<"slice" | "main", GateTotals>
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const numberOrNull = (v: unknown) => v === null || (typeof v === "number" && Number.isFinite(v));
+// A shared finding's review-next side as the sums read it: an object with a known severity and outcome.
+const side = (v: unknown) =>
+  isObject(v) && ["critical", "important", "minor"].includes(v.severity as string) && ["raised", "confirmed", "refuted", "fixed", "dismissed"].includes(v.outcome as string);
 
 // Anyone may post a comment on a Race records issue, so a record is summed only when every field the sums read has its type.
 function readable(data: unknown): data is RaceRecord {
@@ -215,7 +229,7 @@ function readable(data: unknown): data is RaceRecord {
     isObject(reviews) &&
     REVIEWS.every((v) => isObject(reviews[v]) && numberOrNull(reviews[v].tokens) && numberOrNull(reviews[v].minutes)) &&
     Array.isArray(findings) &&
-    findings.every(isObject)
+    findings.every((f) => isObject(f) && (f.nextFindings === undefined || (Array.isArray(f.nextFindings) && f.nextFindings.every(side))))
   );
 }
 
@@ -226,7 +240,7 @@ const sumsLine = (review: string, s: Sums, who: string) =>
 
 /** What the totals' columns hold, printed under them, because a false alarm is not measured alike for both reviews. */
 const COLUMNS =
-  "Fixed: the author fixed the finding. False alarms: refuted by a verifier or dismissed by a person; a finding only review raised has no verifier, so for review this is the dismissals alone.\n";
+  "Fixed: the author fixed the finding. False alarms: refuted by a verifier or dismissed by a person. A shared finding counts for each review by its own side, and review has no verifier, so its false alarms are dismissals alone.\n";
 
 // Reads and prints only, so it is not gated. Race record issues are found by title prefix and body marker, never by
 // label. Every author's records count, and those the gh user or an OWNER, MEMBER or COLLABORATOR wrote are also
