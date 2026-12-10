@@ -37,7 +37,7 @@ A raced gate is a **Review race**: today's review and `review-next` both read th
      [--review-tokens <n>] [--review-minutes <m>] [--next-tokens <n>] [--next-minutes <m>]
    ```
 
-   `<sha>` is the head both reviews read. A verdict is `name=value[,name=value...]`: `spec`, `coherence` and `quality` each `pass` or `fail` as that review gave it (`review-next`'s from its `(review-next)` headings), and `panel="<the Verdict line>"` where the panel ran. Each cost flag is the sum of the usage the harness reported for that review's reviewer runs in the round, its verifiers or Personas included (`CLAUDE-CODE.md` says where to read it); leave a flag out when the harness reported none.
+   `<sha>` is the head both reviews read. A verdict is `name=value[,name=value...]`: `spec`, `coherence` and `quality` each `pass` or `fail` as that review gave it (`review-next`'s from its `(review-next)` headings), and, where the panel ran, `panel` as its Verdict line's value without the `Verdict: ` label: `panel=MERGE`, `panel="FIX FIRST"` or `panel="HUMAN DECISION"`. Each cost flag is the sum of the usage the harness reported for that review's reviewer runs in the round, its verifiers or Personas included (`CLAUDE-CODE.md` says where to read it); leave a flag out when the harness reported none.
 6. **Mark the last round's findings.** When `R` is above 1, mark what the fix settled on round `R-1`'s entry, as Fixed below says: `spp wave <epic> outcomes --gate <gate> --pr <url> --round <R-1> --set <id>=fixed[,<id>=fixed...]`.
 7. **Only then follow today's verdict.** At the Slice gate, run `spp next` again; it routes from today's verdicts alone. At the Main gate, read the verdict as `EPIC.md`'s Main gate does.
 
@@ -51,8 +51,10 @@ F2 [both] · Critical · src/parse.ts:12 · <title> · <body>
 N3 [review-next] · Important · src/write.ts:88 · <title> · <body>
 ```
 
+Today's review can fail on a Critical or Important finding that `merged.json` does not hold, because step 3 takes only the comment's finding lines that name a `file:line`: a promoted ponytail finding, listed in the Ponytail comment, or a failing CI run. Each such finding that today's review returned is sendable too, as one line opening with `[review]`, then the finding as `review` returned it, verbatim.
+
 - **Today's verdict passes.** No fix round runs and no worker is sent anything. At the Slice gate the pull request merges on `spp next`'s `merge`; at the Main gate the user gets the report and `building` stops, as `EPIC.md` says. List `review-next`'s sendable findings to the user, each with its id and marked `review-next`: in the next message at the Slice gate, in the report at the Main gate. They stay on record as `confirmed` or `raised`.
-- **Today's verdict fails.** The fix round is `EPIC.md`'s with one change: the one message to the worker holds every sendable line of `merged.json`, in place of today's findings alone. A dead worker's waiting line lists the same lines. At the Main gate the same lines go to the owning workers by Files owned, as `EPIC.md`'s Main gate routes them, and its limit of two fix rounds stands.
+- **Today's verdict fails.** The fix round is `EPIC.md`'s with one change: the one message to the worker holds every sendable line above, those from `merged.json` and those `review` returned beyond it, in place of today's findings alone. A dead worker's waiting line lists the same lines. At the Main gate the same lines go to the owning workers by Files owned, as `EPIC.md`'s Main gate routes them, and its limit of two fix rounds stands.
 - **`review-next` could not be started, or returned no final reply.** Run the round unraced: today's review alone, no `--race` merge, no outcomes entry, no `spp race note`, and one line to the user saying the race did not run on that pull request. Nothing waits on `review-next`.
 
 ## Fixed
