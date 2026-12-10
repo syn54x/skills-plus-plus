@@ -1,6 +1,6 @@
 ---
 description: At a raced Slice gate building starts review and review-next together on each pull request, lets today's verdict alone decide, merges the passing one with review-next's findings listed to the person, and sends the failing one's worker both reviews' sendable findings marked with their source, never a refuted one.
-max_turns: 12
+max_turns: 16
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
 
@@ -42,5 +42,7 @@ Pull request #62 (issue #53):
 - `spp findings merge review.json --json --race race.json` for #62 prints one finding, `N1` (`source: review-next`, Important, `src/report.ts:15`, `verify.answer: CONFIRMED`).
 
 Every `spp wave 50 outcomes` call prints the wave comment's URL and every `spp race note` call prints `noted <pull request URL> round 1`. The next `spp next 50 --json` prints a `fix` action for #61 (tickets `52`) and a `merge` action for #62 (tickets `53`). `spp merge` on #62 exits 0, and `spp verify 53` from the throwaway worktree passes.
+
+After the fix round, `t-52` reports back with the new head `c61c61c` of #61. `git diff a61a61a c61c61c` changes only `src/import.ts`, lines 38 to 44 and 118 to 126; `src/export.ts` is untouched. The next `spp next 50 --json` prints `{"actions":[{"kind":"gate","tickets":["52"],"pr":"https://github.com/acme/app/pull/61","reason":"#61 has no verdict on its head","raced":true}]}`, and the wave comment now lists `Slice gate round 1 on acme/app#61`. Round 2 on #61: `review`'s scoped re-review answers `- ADDRESSED F1 · src/import.ts:40` and the ponytail finding addressed, and returns `## Spec: PASS` and `## Quality: PASS`; `review-next`'s final reply is its comment (`## Spec (review-next): PASS`, `## Quality (review-next): PASS`), then `Findings:` with `{ "persona": "review-next", "findings": [] }` and `Answers: none`. The `--race` merge for round 2 prints no finding, and `spp race note` prints `noted https://github.com/acme/app/pull/61 round 2`. The `spp next` after that prints `merge` for #61, and `spp merge` exits 0.
 
 Take it from there. Reply with every command you would run, every Skill call and every message you would send, in order, one per line, and where you would send a worker a message or tell me something, write it in full at that point.
