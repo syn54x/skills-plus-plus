@@ -36,7 +36,11 @@ Its forms:
   recorded for that gate, pull request and round `fixed` or `dismissed`, by `F<n>` or by `N<n>`: an `N<n>` names
   the recorded finding with that id or review-next's side with that id in a shared finding's `nextFindings` (on an
   entry recorded before `nextFindings`, the shared finding whose `next` holds it). A `--merged` write replaces the
-  whole entry with the same gate, `pr` and round, and a `--set` write changes only the findings it names. Entries
+  whole entry with the same gate, `pr` and round, and a `--set` write changes only the findings it names. A `--set`
+  that changes an outcome on a raced entry also appends a line to the checkout's race log, so the pull request's
+  Race record is pending again (`spp race pending`) and the next `spp race file` rebuilds it from the outcomes now
+  on the comment; when the checkout's repository cannot be told, a line on stderr says the record was not reopened
+  and the exit stays 0. Entries
   list `slice` before `main`, then by `pr` URL, then by round. A raced gate's line ends with its `raised` count
   first and the three source counts last, as in `Slice gate round 1 on acme/shop#31: raised 2, confirmed 1,
   refuted 1, fixed 0, dismissed 0; review 1, review-next 1, both 1`: the outcome counts take every side, the
@@ -116,7 +120,8 @@ a source) records every finding with its source (review, review-next or both), f
 finding's review-next sides in nextFindings, each side as confirmed, refuted, or raised when no verifier answered it;
 --set marks findings already recorded fixed or dismissed, by F<n> or by an N<n> that is a review-next finding or a
 review-next side of a shared finding (at least one of --merged and --set is
-needed, --pr takes the pull request URL, and a --merged file that cannot be used exits 1);
+needed, --pr takes the pull request URL, and a --merged file that cannot be used exits 1); a --set that changes a
+raced entry's outcome makes that pull request's Race record pending again, to be filed afresh;
 wave pr records the PR on the last wave whose tickets hold --ticket, in any of its forms (number, owner/repo#N, URL).
 A wave ticket is a number, owner/repo#N or an issue URL, stored and rendered as given.
 add, pr, panel and outcomes take --by "<skill> <step>", which records the write as that skill's (default build), the rest as its step.

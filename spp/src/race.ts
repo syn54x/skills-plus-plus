@@ -102,9 +102,13 @@ export type Note = {
   findings: NotedFinding[];
 };
 
-// The other lines of the race log: a pull request filed or skipped, and an issue created for a repo key (written the
-// moment it exists, so a failure later in the run cannot lead to a second one).
-type Mark = { type: "filed" | "skipped"; at: string; pr: string; issue?: number; key?: string } | { type: "created"; at: string; key: string; issue: number };
+// The other lines of the race log: a pull request filed or skipped, its outcomes changed by `spp wave outcomes --set`
+// after a note, and an issue created for a repo key (written the moment it exists, so a failure later in the run cannot
+// lead to a second one).
+type Mark =
+  | { type: "filed" | "skipped"; at: string; pr: string; issue?: number; key?: string }
+  | { type: "outcomes"; at: string; pr: string }
+  | { type: "created"; at: string; key: string; issue: number };
 type Line = Note | Mark;
 
 // owner__repo.race.jsonl beside the Signal log.
@@ -123,6 +127,14 @@ export function writeMark(repo: string, mark: { type: "filed"; pr: string; issue
   append(raceFile(repo), { at: now(), ...mark });
 }
 
+/**
+ * Records that the pull request's finding outcomes changed after it was noted (a `--set` on a raced wave entry), so
+ * `pendingRaces` offers its Race record again and the next `spp race file` rebuilds it from the current outcomes.
+ */
+export function reopenRace(repo: string, pr: string): void {
+  append(raceFile(repo), { type: "outcomes", at: now(), pr });
+}
+
 /** The pull request's notes, the last one for each gate and round, in round order. */
 export function notesFor(repo: string, pr: string): Note[] {
   const last = new Map<string, Note>();
@@ -137,9 +149,9 @@ export function lastIssue(repo: string, key: string): number | null {
 }
 
 /**
- * The pull requests of the race log of `repo` (`owner/repo`, the checkout's) that hold a note later than the last time
- * `spp race file` filed them and were never skipped, in the order of each one's first note. `pr` and `epic` are URLs,
- * from the latest note. A missing log gives none.
+ * The pull requests of the race log of `repo` (`owner/repo`, the checkout's) that hold a note, or an outcome change
+ * after a note, later than the last time `spp race file` filed them and were never skipped, in the order of each one's
+ * first note. `pr` and `epic` are URLs, from the latest note. A missing log gives none.
  */
 export function pendingRaces(repo: string): { pr: string; gate: "slice" | "main"; epic: string }[] {
   const out = new Map<string, { note: Note; at: number; filed: number; skipped: boolean }>();
@@ -149,6 +161,7 @@ export function pendingRaces(repo: string): { pr: string; gate: "slice" | "main"
     if (typeof k !== "string") return;
     const e = out.get(k);
     if (l.type === "note") out.set(k, { filed: -1, skipped: false, ...e, note: l, at: i });
+    else if (e && l.type === "outcomes") e.at = i;
     else if (e && l.type === "filed") e.filed = i;
     else if (e && l.type === "skipped") e.skipped = true;
   });

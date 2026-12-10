@@ -32,7 +32,7 @@ A run that is not an **Attended session** (CI, a `claude -p` script, a scheduled
 
 ## The checkpoint
 
-`spp feedback checkpoint` lists the pending candidates and prints the steps for each: file it, show its preview, skip it or leave it for later. After them it lists the pending **Race records** (`spp race pending`), one for each raced pull request with a round noted since it was last filed, and prints the same four steps for each, through `spp race file` and `spp race skip`. When nothing is pending, or the run is not collecting, it prints nothing. It runs at:
+`spp feedback checkpoint` lists the pending candidates and prints the steps for each: file it, show its preview, skip it or leave it for later. After them it lists the pending **Race records** (`spp race pending`), one for each raced pull request with a round noted, or an outcome set on its raced entry with `spp wave <epic> outcomes --set`, since it was last filed, and prints the same four steps for each, through `spp race file` and `spp race skip`. When nothing is pending, or the run is not collecting, it prints nothing. It runs at:
 
 - the end of a Wave in `/build`;
 - the end of a `/build` run (a One-off's hand-over, or an Epic's last Wave end);
