@@ -77,6 +77,7 @@ You can type these too, but the agent starts them when a task fits, and other sk
 | Build | [tdd](./skills/tdd/SKILL.md) | Grows code test-first in thin vertical slices |
 | Build | [diagnosing-bugs](./skills/diagnosing-bugs/SKILL.md) | Builds a command that goes red on the bug before forming any theory |
 | Review | [review](./skills/review/SKILL.md) | Gates a pull request with a fresh reviewer and separate spec and quality verdicts |
+| Review | [review-next](./skills/review-next/SKILL.md) | Experimental: one fresh reviewer whose Critical and Important findings each pass a Verify pass before they count |
 | Ship | [pr](./skills/pr/SKILL.md) | Writes the pull request body |
 | Write and talk | [writing-for-humans](./skills/writing-for-humans/SKILL.md) | The prose rules for anything a person reads |
 | Write and talk | [writing-for-agents](./skills/writing-for-agents/SKILL.md) | How to write a document an agent reads and acts on |
