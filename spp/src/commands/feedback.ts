@@ -3,7 +3,8 @@
  * become one.
  *
  * `spp feedback checkpoint` offers the pending candidates between steps of an Attended session, printing them with the
- * steps an agent follows to file, skip or keep each one, and prints nothing in a worker's checkout (an `sdd/<N>-` or
+ * steps an agent follows to file, skip or keep each one, then offers the pending Race records (`spp race pending`) the
+ * same way, through `spp race file` and `spp race skip`. It prints nothing in a worker's checkout (an `sdd/<N>-` or
  * `sdd-<N>` branch, or an `sdd-<N>` worktree folder).
  *
  * It also acts on a pending candidate. `spp feedback file <fingerprint>` files it on the one grouped Skill feedback
@@ -130,10 +131,13 @@ export function outboundContext(ctx: Omit<FeedbackContext, "paths">): FeedbackCo
  *
  *   For `checkpoint` with no other argument, exit 0 whatever happens. It prints nothing in a worker's checkout (an
  *   `sdd/<N>-` or `sdd-<N>` branch, or an `sdd-<N>` worktree folder), under `CI`, outside an Attended session, under
- *   Self-improvement mode Off or with nothing pending. Otherwise it prints `spp: <n> Skill feedback
- *   candidates pending for <owner/repo>:`, the candidates exactly as `pending` prints them, a blank line, then
- *   {@link CHECKPOINT_STEPS}. An error (a checkout with no origin remote) writes one `spp feedback checkpoint:
- *   <message>` line to stderr and still exits 0, so the `SessionStart` hook that runs it never fails.
+ *   Self-improvement mode Off or with nothing pending. Otherwise it prints up to two blocks. With a candidate pending,
+ *   the first is `spp: <n> Skill feedback candidates pending for <owner/repo>:`, the candidates exactly as `pending`
+ *   prints them, a blank line, then {@link CHECKPOINT_STEPS}. With a Race record pending, the second is `spp: <n> Race
+ *   records pending for <owner/repo>:`, the records exactly as `spp race pending` prints them, a blank line, then
+ *   {@link RACE_CHECKPOINT_STEPS}. When both print, one blank line separates them. An error (a checkout with no origin
+ *   remote, or a race log that cannot be read) writes one `spp feedback checkpoint: <message>` line to stderr and still
+ *   exits 0, so the `SessionStart` hook that runs it never fails.
  *
  *   Every form exits 1 on a usage error, with the usage on stderr.
  * @example

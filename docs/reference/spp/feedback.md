@@ -2,7 +2,8 @@
 become one.
 
 `spp feedback checkpoint` offers the pending candidates between steps of an Attended session, printing them with the
-steps an agent follows to file, skip or keep each one, and prints nothing in a worker's checkout (an `sdd/<N>-` or
+steps an agent follows to file, skip or keep each one, then offers the pending Race records (`spp race pending`) the
+same way, through `spp race file` and `spp race skip`. It prints nothing in a worker's checkout (an `sdd/<N>-` or
 `sdd-<N>` branch, or an `sdd-<N>` worktree folder).
 
 It also acts on a pending candidate. `spp feedback file <fingerprint>` files it on the one grouped Skill feedback
@@ -69,10 +70,13 @@ For `check`, one `rule <rule> <name>, line <n>: <text>` line per hit on stdout, 
 
   For `checkpoint` with no other argument, exit 0 whatever happens. It prints nothing in a worker's checkout (an
   `sdd/<N>-` or `sdd-<N>` branch, or an `sdd-<N>` worktree folder), under `CI`, outside an Attended session, under
-  Self-improvement mode Off or with nothing pending. Otherwise it prints `spp: <n> Skill feedback
-  candidates pending for <owner/repo>:`, the candidates exactly as `pending` prints them, a blank line, then
-  [CHECKPOINT\_STEPS](#checkpoint_steps). An error (a checkout with no origin remote) writes one `spp feedback checkpoint:
-  <message>` line to stderr and still exits 0, so the `SessionStart` hook that runs it never fails.
+  Self-improvement mode Off or with nothing pending. Otherwise it prints up to two blocks. With a candidate pending,
+  the first is `spp: <n> Skill feedback candidates pending for <owner/repo>:`, the candidates exactly as `pending`
+  prints them, a blank line, then [CHECKPOINT\_STEPS](#checkpoint_steps). With a Race record pending, the second is `spp: <n> Race
+  records pending for <owner/repo>:`, the records exactly as `spp race pending` prints them, a blank line, then
+  [RACE\_CHECKPOINT\_STEPS](#race_checkpoint_steps). When both print, one blank line separates them. An error (a checkout with no origin
+  remote, or a race log that cannot be read) writes one `spp feedback checkpoint: <message>` line to stderr and still
+  exits 0, so the `SessionStart` hook that runs it never fails.
 
   Every form exits 1 on a usage error, with the usage on stderr.
 
@@ -107,6 +111,16 @@ const CHECKPOINT_STEPS: "This is a checkpoint. For each candidate, run `spp feed
 ```
 
 The steps `spp feedback checkpoint` prints after the pending candidates, for the agent at the checkpoint.
+
+***
+
+### RACE\_CHECKPOINT\_STEPS
+
+```ts
+const RACE_CHECKPOINT_STEPS: "For each Race record, run `spp race file <pull request URL>`. Its exit says what to do next:\n- 0: filed. Tell the person its last line.\n- 3: a preview. Show it whole and ask: file, skip or later. File: run the same command again with `--confirm <hash>`. Skip: run `spp race skip <pull request URL>`. Later: do nothing; it is offered at the next checkpoint.\n- 2: the outbound check blocked it. Show the person the lines it printed and ask: skip or later.\n- 1: tell the person the reason it printed and go on.\nRun this between steps, never in the middle of one, and never from a worker.\n";
+```
+
+The steps `spp feedback checkpoint` prints after the pending Race records, for the agent at the checkpoint.
 
 ## Type Aliases
 
