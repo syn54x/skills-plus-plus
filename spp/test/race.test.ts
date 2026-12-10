@@ -591,6 +591,54 @@ describe("spp race file", () => {
   });
 });
 
+// #569 F5: an outcome set after a filing makes the Race record pending again, and the next filing carries it.
+describe("wave outcomes --set after a filing", () => {
+  const WAVE_READ = "api repos/{owner}/{repo}/issues/12/comments --paginate --jq .[] | [.id, .body, .user.login, .author_association] | @json";
+  const waveComment = (findings: unknown[]) => `<!-- sdd-wave -->\nx\n${encodeTrailer({ waves: [], panel: [], outcomes: [{ gate: "slice", pr: PR, round: 1, findings }] })}\n`;
+  const setArgs = (item: string) => ["12", "outcomes", "--gate", "slice", "--pr", PR, "--round", "1", "--set", item];
+  const setOn = (c: Checkout, findings: unknown[], item: string) =>
+    race(c, setArgs(item), { [WAVE_READ]: { stdout: JSON.stringify([5, waveComment(findings), "lead", "MEMBER"]) + "\n" } }, {}, "wave");
+
+  test("--set F1=dismissed on a raced entry after the filing makes the record pending, and filing again carries dismissed", async () => {
+    const c = checkout();
+    setAuto(c);
+    merged(c, [{ id: "F1", source: "review" }]);
+    assert.equal((await race(c, noteArgs())).code, 0);
+    assert.equal((await race(c, ["file", PR], AUTO_NEW(anonKey))).code, 0);
+    use(c);
+    assert.deepEqual(pendingRaces("acme/app"), []);
+
+    const set = await setOn(c, [{ id: "F1", severity: "important", title: "t", outcome: "raised", source: "review", file: "src/cart.ts", line: 10 }], "F1=dismissed");
+    assert.equal(set.code, 0, set.stderr);
+    use(c);
+    assert.deepEqual(pendingRaces("acme/app").map((p) => p.pr), [PR]);
+
+    const wave = bodyOf(writes(set)[0]); // the wave comment as --set wrote it
+    const again = await race(c, ["file", PR], { ...PUBLIC, [WAVE]: { stdout: JSON.stringify([5, wave, "lead", "MEMBER"]) + "\n" }, ...ME, [VIEW(900)]: { stdout: JSON.stringify(["open", "me", "NONE"]) + "\n" }, [COMMENTS(900)]: { stdout: "" }, ...POSTED(900, 2) });
+    assert.equal(again.code, 0, again.stderr);
+    assert.deepEqual((readTrailer(recordOf(again)) as { findings: { outcome: string }[] }).findings.map((f) => f.outcome), ["dismissed"]);
+    use(c);
+    assert.deepEqual(pendingRaces("acme/app"), []);
+  });
+
+  test("--set on an unraced entry, or one that changes no outcome, leaves the filed record filed", async () => {
+    const c = checkout();
+    setAuto(c);
+    merged(c, [{ id: "F1", source: "review" }]);
+    await race(c, noteArgs());
+    await race(c, ["file", PR], AUTO_NEW(anonKey));
+    for (const [findings, item] of [
+      [[{ id: "F1", severity: "important", title: "t", outcome: "confirmed" }], "F1=dismissed"],
+      [[{ id: "F1", severity: "important", title: "t", outcome: "dismissed", source: "review", file: "a.ts", line: 1 }], "F1=dismissed"],
+    ] as const) {
+      const r = await setOn(c, [...findings], item);
+      assert.equal(r.code, 0, r.stderr);
+      use(c);
+      assert.deepEqual(pendingRaces("acme/app"), [], JSON.stringify(findings));
+    }
+  });
+});
+
 describe("pendingRaces and skipRace", () => {
   test("a filed pull request leaves the list, a later note brings it back, and a skipped one stays gone", async () => {
     const c = checkout();

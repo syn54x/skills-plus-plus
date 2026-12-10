@@ -37,7 +37,11 @@
  *   recorded for that gate, pull request and round `fixed` or `dismissed`, by `F<n>` or by `N<n>`: an `N<n>` names
  *   the recorded finding with that id or review-next's side with that id in a shared finding's `nextFindings` (on an
  *   entry recorded before `nextFindings`, the shared finding whose `next` holds it). A `--merged` write replaces the
- *   whole entry with the same gate, `pr` and round, and a `--set` write changes only the findings it names. Entries
+ *   whole entry with the same gate, `pr` and round, and a `--set` write changes only the findings it names. A `--set`
+ *   that changes an outcome on a raced entry also appends a line to the checkout's race log, so the pull request's
+ *   Race record is pending again (`spp race pending`) and the next `spp race file` rebuilds it from the outcomes now
+ *   on the comment; when the checkout's repository cannot be told, a line on stderr says the record was not reopened
+ *   and the exit stays 0. Entries
  *   list `slice` before `main`, then by `pr` URL, then by round. A raced gate's line ends with its `raised` count
  *   first and the three source counts last, as in `Slice gate round 1 on acme/shop#31: raised 2, confirmed 1,
  *   refuted 1, fixed 0, dismissed 0; review 1, review-next 1, both 1`: the outcome counts take every side, the
@@ -55,7 +59,9 @@ import { fetchSnapshot } from "../fetch-snapshot.ts";
 import { firstOutcome, parseRacedFindings, SOURCES, type Severity, type Source } from "../findings.ts";
 import { runGh } from "../gh.ts";
 import { type Data, flagPairs, guarded, parseBy, parseIssue, print, updateMarker, UsageError } from "../markers.ts";
+import { currentRepo } from "../notes.ts";
 import { DEFAULT_WAVE_MAX, inFlight, RUNNING } from "../plan-next.ts";
+import { reopenRace } from "../race.ts";
 import { parseTicket } from "../ticket.ts";
 
 /** The usage text `spp wave --help` prints. */
@@ -82,7 +88,8 @@ a source) records every finding with its source (review, review-next or both), f
 finding's review-next sides in nextFindings, each side as confirmed, refuted, or raised when no verifier answered it;
 --set marks findings already recorded fixed or dismissed, by F<n> or by an N<n> that is a review-next finding or a
 review-next side of a shared finding (at least one of --merged and --set is
-needed, --pr takes the pull request URL, and a --merged file that cannot be used exits 1);
+needed, --pr takes the pull request URL, and a --merged file that cannot be used exits 1); a --set that changes a
+raced entry's outcome makes that pull request's Race record pending again, to be filed afresh;
 wave pr records the PR on the last wave whose tickets hold --ticket, in any of its forms (number, owner/repo#N, URL).
 A wave ticket is a number, owner/repo#N or an issue URL, stored and rendered as given.
 add, pr, panel and outcomes take --by "<skill> <step>", which records the write as that skill's (default build), the rest as its step.
@@ -167,7 +174,7 @@ function sameTicket(epicRepo: string | null): (a: string | number, b: string) =>
 }
 
 // The merge for each operation, from its flags.
-function merger(op: string, f: Record<string, string>, epicRepo: string | null): (d: WaveData) => void {
+function merger(op: string, f: Record<string, string>, epicRepo: string | null, changed: () => void = () => {}): (d: WaveData) => void {
   if (op === "add") {
     if (!/^\d+$/.test(f["--n"] ?? "")) throw new UsageError("wave add needs --n N");
     if (!TICKETS.test(f["--tickets"] ?? "")) throw new UsageError("wave add needs --tickets 101,owner/repo#7,...");
@@ -195,7 +202,7 @@ function merger(op: string, f: Record<string, string>, epicRepo: string | null):
       w.prs[String(w.tickets.find((t) => same(t, ticket)))] = f["--pr"];
     };
   }
-  if (op === "outcomes") return outcomesMerger(f);
+  if (op === "outcomes") return outcomesMerger(f, changed);
   const round = f["--round"] ?? "";
   const dropped = f["--dropped"] ?? "0";
   if (f["--pr"] !== undefined && !PULL_URL.test(f["--pr"])) throw new UsageError("wave panel --pr takes a pull request URL, https://github.com/owner/repo/pull/N");
@@ -252,7 +259,8 @@ function recordedFindings(path: string): GateOutcomes["findings"] {
 
 // The merge for `outcomes`: --merged replaces the entry with the same gate, pr and round, then --set changes the
 // outcomes it names. Everything that can fail is checked before the comment is read, except a --set id no entry holds.
-function outcomesMerger(f: Record<string, string>): (d: WaveData) => void {
+// `changed` is called when a --set changes an outcome on a raced entry (one whose findings carry a source).
+function outcomesMerger(f: Record<string, string>, changed: () => void): (d: WaveData) => void {
   const gate = f["--gate"];
   const pr = f["--pr"] ?? "";
   if (gate !== "slice" && gate !== "main") throw new UsageError("wave outcomes needs --gate slice|main");
@@ -278,6 +286,7 @@ function outcomesMerger(f: Record<string, string>): (d: WaveData) => void {
         entry.findings.flatMap((x) => x.nextFindings ?? []).find((n) => n.id === s.id) ??
         entry.findings.find((x) => !x.nextFindings && x.next?.includes(s.id));
       if (!found) throw new UsageError(`no finding ${s.id} recorded for ${gate} gate round ${round} on ${pr}`);
+      if (found.outcome !== s.outcome && entry.findings.some((x) => x.source)) changed();
       found.outcome = s.outcome;
     }
     const key = (o: GateOutcomes) => `${o.gate === "slice" ? 0 : 1}
@@ -462,12 +471,22 @@ export function run(args: string[]): Promise<number> {
     const e = parseIssue(epic);
     const f = Object.fromEntries(flagPairs(rest, [...FLAGS[op], "--by"]));
     const by = f["--by"] === undefined ? undefined : parseBy(f["--by"]);
-    const merge = merger(op, f, e.repoFlag.length ? e.repo : null);
+    let reopen = false;
+    const merge = merger(op, f, e.repoFlag.length ? e.repo : null, () => (reopen = true));
     const { url } = await updateMarker(epic, "<!-- sdd-wave -->", render, (old) => {
       const data = { waves: [], panel: [], ...old } as WaveData;
       merge(data);
       return data;
     }, by);
+    // An outcome changed on a raced gate: the pull request's Race record is pending again, so the next checkpoint
+    // offers it and `spp race file` rebuilds it from the outcomes just written. The comment write already stands.
+    if (reopen) {
+      try {
+        reopenRace(currentRepo(), f["--pr"]);
+      } catch (err) {
+        process.stderr.write(`spp wave outcomes: Race record not reopened: ${err instanceof Error ? err.message : err}\n`);
+      }
+    }
     print(url);
   });
 }
