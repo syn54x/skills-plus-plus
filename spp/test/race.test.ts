@@ -367,6 +367,25 @@ describe("spp race file", () => {
     assert.doesNotMatch(comment, /secretLine|```/);
   });
 
+  test("Auto with the checkout's repo private and the pull request's public falls back to the preview, with the line on stderr", async () => {
+    const c = checkout();
+    setAuto(c);
+    merged(c, []);
+    const pr = "https://github.com/acme/api/pull/5";
+    await race(c, noteArgs({ "--pr": pr }));
+    const r = await race(c, ["file", pr], {
+      [RAW("acme/api", "CLAUDE.md")]: { stdout: ROUTING("Anonymous") },
+      [PRIVATE("acme/app")]: { stdout: { isPrivate: true } },
+      [PRIVATE("acme/api")]: { stdout: { isPrivate: false } },
+      ...NO_WAVE,
+      [SEARCH(repoKey("acme/api", SECRET))]: { stdout: "" },
+      ...FRESH,
+    });
+    assert.equal(r.code, 3, r.stderr);
+    assert.match(r.stderr, /spp race file: Submission mode Auto falls back to Review: acme\/app is private/);
+    assert.deepEqual(writes(r), []);
+  });
+
   test("Auto with the pull request's repo private falls back to the preview, with the line on stderr", async () => {
     const c = checkout();
     setAuto(c);
@@ -612,12 +631,13 @@ test("spp race --help prints every form", async () => {
 
 describe("spp race totals", () => {
   const SEARCH_ALL = `api --paginate -X GET search/issues -f q="Race records: " in:title repo:${FEEDBACK} is:issue --jq .items[] | [.number, .title, .body] | @json`;
-  const ALL_COMMENTS = (n: number) => `api repos/${FEEDBACK}/issues/${n}/comments --paginate --jq .[] | [.body] | @json`;
+  const ALL_COMMENTS = (n: number) => `api repos/${FEEDBACK}/issues/${n}/comments --paginate --jq .[] | [.body, .user.login, .author_association, .updated_at] | @json`;
   const ISSUE_BODY = `${RACE_ISSUE_MARKER}\nRace records of one repo.\n`;
   type Rev = { tokens: number | null; minutes: number | null };
+  let keys = 0;
   const rec = (gate: string, review: Rev, next: Rev, findings: [string, string][]) => ({
     record: 1,
-    key: "k",
+    key: `k${++keys}`,
     version: "2.0.0",
     gate,
     mode: "Anonymous",
@@ -626,7 +646,9 @@ describe("spp race totals", () => {
     findings: findings.map(([source, outcome]) => ({ source, severity: "important", outcome, round: 1 })),
   });
   const comment = (data: Record<string, unknown>) => `${RACE_MARKER}\nreadable text\n\n${encodeTrailer(data)}\n`;
-  const lines = (...bodies: string[]) => bodies.map((b) => JSON.stringify([b])).join("\n") + "\n";
+  // Comments as the jq prints them, each by a MEMBER unless given as [body, login, association, updated_at].
+  const lines = (...rows: (string | [string, string, string, string])[]) =>
+    rows.map((b) => JSON.stringify(typeof b === "string" ? [b, "lead", "MEMBER", "2026-01-01T00:00:00Z"] : b)).join("\n") + "\n";
   const issues = (...rows: [number, string, string][]) => ({ [SEARCH_ALL]: { stdout: rows.map((r) => JSON.stringify(r)).join("\n") + "\n" } });
 
   const slice1 = rec("slice", { tokens: 100, minutes: 1.5 }, { tokens: 40, minutes: 0.5 }, [["review", "fixed"], ["review", "dismissed"], ["review-next", "fixed"], ["review-next", "refuted"]]);
@@ -637,17 +659,23 @@ describe("spp race totals", () => {
     [ALL_COMMENTS(900)]: { stdout: lines(comment(slice1), comment(slice2)) },
     [ALL_COMMENTS(901)]: { stdout: lines(comment(main1)) },
   };
-  const HAPPY_OUT = [
-    "Slice gate: 2 Race records",
-    "  review: fixed 2, false alarms 1, cost 100 tokens (1 not recorded), 1.5 minutes (1 not recorded)",
-    "  review-next: fixed 2, false alarms 1, cost 100 tokens, 2.5 minutes",
-    "Main gate: 1 Race record",
-    "  review: fixed 1, false alarms 0, cost 900 tokens, 31.0 minutes",
-    "  review-next: fixed 0, false alarms 1, cost 150 tokens, 4.3 minutes",
-    "",
-  ].join("\n");
+  const COLUMNS =
+    "Fixed: the author fixed the finding. False alarms: refuted by a verifier or dismissed by a person; a finding only review raised has no verifier, so for review this is the dismissals alone.\n";
+  // A review's two lines, the trusted authors' sums then everyone's, the same text unless `everyone` differs.
+  const both = (review: string, trusted: string, everyone = trusted) => [`  ${review}: ${trusted} (trusted authors)`, `  ${review}: ${everyone} (everyone)`];
+  const HAPPY_OUT =
+    [
+      "Slice gate: 2 Race records, 2 from trusted authors",
+      ...both("review", "fixed 2, false alarms 1, cost 100 tokens (1 not recorded), 1.5 minutes (1 not recorded)"),
+      ...both("review-next", "fixed 2, false alarms 1, cost 100 tokens, 2.5 minutes"),
+      "Main gate: 1 Race record, 1 from trusted authors",
+      ...both("review", "fixed 1, false alarms 0, cost 900 tokens, 31.0 minutes"),
+      ...both("review-next", "fixed 0, false alarms 1, cost 150 tokens, 4.3 minutes"),
+      "",
+    ].join("\n") + COLUMNS;
+  const SLICE1_ONLY = ["Slice gate: 1 Race record, 1 from trusted authors", ...both("review", "fixed 1, false alarms 1, cost 100 tokens, 1.5 minutes")].join("\n") + "\n";
 
-  test("it sums every Race record per gate and review, with no gh write", async () => {
+  test("it sums every Race record per gate and review, with no gh write, and says what each column holds", async () => {
     const r = await race(checkout(), ["totals"], HAPPY);
     assert.equal(r.code, 0, r.stderr);
     assert.equal(r.stdout, HAPPY_OUT);
@@ -658,9 +686,9 @@ describe("spp race totals", () => {
   test("with no Race records both gates print zeros", async () => {
     const r = await race(checkout(), ["totals"], issues());
     assert.equal(r.code, 0, r.stderr);
-    const zero = (name: string) => `  ${name}: fixed 0, false alarms 0, cost 0 tokens, 0.0 minutes\n`;
-    const gate = (name: string) => `${name} gate: 0 Race records\n${zero("review")}${zero("review-next")}`;
-    assert.equal(r.stdout, gate("Slice") + gate("Main"));
+    const zero = "fixed 0, false alarms 0, cost 0 tokens, 0.0 minutes";
+    const gate = (name: string) => [`${name} gate: 0 Race records, 0 from trusted authors`, ...both("review", zero), ...both("review-next", zero)].join("\n") + "\n";
+    assert.equal(r.stdout, gate("Slice") + gate("Main") + COLUMNS);
   });
 
   test("an issue without the body marker and a remark are passed over; unreadable records are skipped and counted", async () => {
@@ -672,8 +700,8 @@ describe("spp race totals", () => {
     const r = await race(checkout(), ["totals"], gh);
     assert.equal(r.code, 0, r.stderr);
     assert.equal(r.stderr, "spp race totals: skipped 1 unreadable Race records\n");
-    assert.match(r.stdout, /^Slice gate: 1 Race record\n  review: fixed 1, false alarms 1, cost 100 tokens, 1\.5 minutes\n/);
-    assert.match(r.stdout, /Main gate: 0 Race records\n/);
+    assert.ok(r.stdout.startsWith(SLICE1_ONLY), r.stdout);
+    assert.match(r.stdout, /Main gate: 0 Race records, 0 from trusted authors\n/);
   });
 
   test("a record whose fields have the wrong types is unreadable and never blocks or corrupts the totals", async () => {
@@ -683,7 +711,7 @@ describe("spp race totals", () => {
     const r = await race(checkout(), ["totals"], gh);
     assert.equal(r.code, 0, r.stderr);
     assert.equal(r.stderr, "spp race totals: skipped 4 unreadable Race records\n");
-    assert.match(r.stdout, /^Slice gate: 1 Race record\n  review: fixed 1, false alarms 1, cost 100 tokens, 1\.5 minutes\n/);
+    assert.ok(r.stdout.startsWith(SLICE1_ONLY), r.stdout);
   });
 
   test("it prints the same totals under Self-improvement mode Off and with CI set, and holds no rate or verdict", async () => {
@@ -691,6 +719,34 @@ describe("spp race totals", () => {
     assert.equal(r.code, 0, r.stderr);
     assert.equal(r.stdout, HAPPY_OUT);
     assert.doesNotMatch(r.stdout, /%|rate|winner|pass|fail/i);
+  });
+
+  test("one pull request's record filed on two issues by one author counts once, the latest comment winning", async () => {
+    const stale = { ...slice1, findings: [] };
+    const gh = {
+      ...issues([900, "Race records: abc", ISSUE_BODY], [901, "Race records: acme/app", ISSUE_BODY]),
+      [ALL_COMMENTS(900)]: { stdout: lines([comment(slice1), "lead", "MEMBER", "2026-03-01T00:00:00Z"]) },
+      [ALL_COMMENTS(901)]: { stdout: lines([comment(stale), "lead", "MEMBER", "2026-02-01T00:00:00Z"], [comment(slice1), "other", "MEMBER", "2026-01-01T00:00:00Z"]) },
+    };
+    const r = await race(checkout(), ["totals"], gh);
+    assert.equal(r.code, 0, r.stderr);
+    // lead's two comments with slice1's key are one record (the March one, with its findings); other's is a second.
+    const expected = ["Slice gate: 2 Race records, 2 from trusted authors", ...both("review", "fixed 2, false alarms 2, cost 200 tokens, 3.0 minutes")].join("\n") + "\n";
+    assert.ok(r.stdout.startsWith(expected), r.stdout);
+  });
+
+  test("every author's records count, and those by the gh user or an OWNER, MEMBER or COLLABORATOR are also totalled apart", async () => {
+    const gh = {
+      ...ME,
+      ...issues([900, "Race records: abc", ISSUE_BODY]),
+      [ALL_COMMENTS(900)]: { stdout: lines(comment(slice1), [comment(main1), "stranger", "NONE", "2026-01-01T00:00:00Z"], [comment(slice2), "me", "NONE", "2026-01-01T00:00:00Z"]) },
+    };
+    const r = await race(checkout(), ["totals"], gh);
+    assert.equal(r.code, 0, r.stderr);
+    // slice1 by a MEMBER and slice2 by the gh user are trusted; main1 by a stranger counts only for everyone.
+    assert.match(r.stdout, /^Slice gate: 2 Race records, 2 from trusted authors\n/);
+    const main = ["Main gate: 1 Race record, 0 from trusted authors", ...both("review", "fixed 0, false alarms 0, cost 0 tokens, 0.0 minutes", "fixed 1, false alarms 0, cost 900 tokens, 31.0 minutes")].join("\n");
+    assert.ok(r.stdout.includes(`\n${main}\n`), r.stdout);
   });
 
   test("a failing gh call exits 1 with one totals line and no stdout", async () => {

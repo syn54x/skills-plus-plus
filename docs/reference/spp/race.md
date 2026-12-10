@@ -20,7 +20,8 @@
   noted since it was last filed. `spp feedback checkpoint` offers them after the Skill feedback candidates.
 - `spp race skip <pull request URL>` drops a pull request's Race record for good, so no later round offers it again.
 - `spp race totals` reads every filed Race record and prints, for the Slice gate and the Main gate, how many there are
-  and, per review, the findings it raised that were fixed or turned out false alarms, and its cost. It computes no bar.
+  and, per review, the findings it raised that were fixed or turned out false alarms, and its cost, once for the
+  records of trusted authors and once for everyone's. It computes no bar.
 
 ## Functions
 
@@ -80,11 +81,16 @@ For `note`: `noted <pull request URL> round <R>` and exit 0, with no `gh` call. 
 
   For `totals`: it reads every issue on syn54x/skills-plus-plus (open or closed, whoever opened it, labelled or not)
   whose title starts with `Race records: ` and whose body starts with `<!-- spp-race/1 -->`, and on each every comment
-  (whoever wrote it) that starts with `<!-- spp-race-record -->`, every page of both. Stdout is a `Slice gate: <n> Race
-  record(s)` block then a `Main gate:` block, each with a `review` line and a `review-next` line reading `fixed <n>,
-  false alarms <n>, cost <n> tokens, <m> minutes`. A finding counts as fixed when its outcome is `fixed` and as a
-  false alarm when it is `refuted` or `dismissed`, for the review that raised it (both, when its source is `both`);
-  `raised` and `confirmed` count as neither. Cost sums what the gate's records recorded, a `null` left out and
+  (whoever wrote it) that starts with `<!-- spp-race-record -->`, every page of both. One author's comments with the
+  same record `key` count once, the latest winning, so a pull request filed on two issues is not summed twice. Every
+  author's records count, and those whose author is the gh user or an OWNER, MEMBER or COLLABORATOR are also
+  totalled apart (ADR 0009's exception for Race records). Stdout is a `Slice gate: <n> Race record(s), <t> from
+  trusted authors` block then a `Main gate:` block, each with two `review` lines and two `review-next` lines reading
+  `fixed <n>, false alarms <n>, cost <n> tokens, <m> minutes`, the first ending ` (trusted authors)` and the second `
+  (everyone)`, then one line saying what the columns hold. A finding counts as fixed when its outcome is `fixed` and
+  as a false alarm when it is `refuted` or `dismissed`, for the review that raised it (both, when its source is
+  `both`); `raised` and `confirmed` count as neither. A finding only `review` raised has no verifier, so its false
+  alarms are the ones a person dismissed, while `review-next`'s also hold those its verifier refuted. Cost sums what the gate's records recorded, a `null` left out and
   counted as ` (<n> not recorded)` after the unit. No rate, ratio or verdict is printed and the exit code never
   depends on the numbers. A record comment that does not decode to a record of format 1 with a gate of `slice` or
   `main` is left out of every sum and adds one `spp race totals: skipped <n> unreadable Race records` line on stderr,
