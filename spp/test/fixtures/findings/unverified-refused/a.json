@@ -1,7 +1,0 @@
-{
-  "persona": "testing",
-  "findings": [
-    { "file": "src/b.ts", "line": 5, "title": "Retry is unbounded", "severity": "important", "confidence": 85, "body": "b" },
-    { "file": "src/a.ts", "line": 10, "title": "Divides by zero", "severity": "critical", "confidence": 95, "body": "a" }
-  ]
-}

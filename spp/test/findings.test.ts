@@ -211,19 +211,18 @@ describe("verdict flags", () => {
     const dir = mkdtempSync(join(tmpdir(), "spp-verdict-"));
     writeFileSync(join(dir, "args"), args.join("\n") + "\n");
     writeFileSync(join(dir, "a.json"), JSON.stringify(one(severity)));
-    writeFileSync(join(dir, "verified.jsonl"), JSON.stringify({ id: "F1", title: "t", answer: "CONFIRMED", evidence: "src/a.ts:1" }) + "\n");
     return dir;
   }
   const readings = ["--spec", "pass", "--coherence", "pass", "--verify", "pass", "--checks", "pass"];
 
   test("the text view ends with a Verdict line", async () => {
-    const r = await runCase("findings", caseDir(["merge", "--verdict", "1", ...readings, "--verified", "verified.jsonl", "a.json"]));
+    const r = await runCase("findings", caseDir(["merge", "--verdict", "1", ...readings, "a.json"]));
     assert.equal(r.code, 0, r.stderr);
     assert.equal(r.stdout.trimEnd().split("\n").at(-1), "Verdict: HUMAN DECISION");
   });
 
   test("--json adds the verdict to the output", async () => {
-    const r = await runCase("findings", caseDir(["merge", "--json", "--verdict", "1", ...readings, "--missing", "security,reliability", "--verified", "verified.jsonl", "a.json"]));
+    const r = await runCase("findings", caseDir(["merge", "--json", "--verdict", "1", ...readings, "--missing", "security,reliability", "a.json"]));
     assert.equal(r.code, 0, r.stderr);
     assert.equal((r.json as { verdict: string }).verdict, "FIX FIRST");
   });
@@ -258,10 +257,19 @@ describe("--verified", () => {
     await assertCase("findings", fixture("verified-text")); // expected.txt
   });
 
-  test("--verdict with an Important finding left unanswered exits 1 naming it, with nothing on stdout", async () => {
-    const r = await assertCase("findings", fixture("unverified-refused"), 1);
-    assert.equal(r.stdout, "");
-    assert.equal(r.stderr, "unverified: F2\n");
+  test("--verdict with a Critical finding refuted and an Important one unanswered exits 0 with HUMAN DECISION", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "spp-verified-"));
+    writeFileSync(join(dir, "args"), "merge\n--verified\nanswers.jsonl\n--verdict\n1\n--spec\npass\n--coherence\npass\n--verify\npass\n--checks\npass\na.json\n");
+    writeFileSync(join(dir, "answers.jsonl"), JSON.stringify({ id: "F1", title: "Divides by zero", answer: "REFUTED", evidence: "src/a.ts:8 guards it" }) + "\n");
+    writeFileSync(join(dir, "a.json"), JSON.stringify({ persona: "correctness", findings: [
+      { file: "src/a.ts", line: 10, title: "Divides by zero", severity: "critical", confidence: 90, body: "a" },
+      { file: "src/b.ts", line: 5, title: "Retry is unbounded", severity: "important", confidence: 90, body: "b" },
+    ] }));
+    const r = await runCase("findings", dir);
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(r.stderr, "");
+    assert.doesNotMatch(r.stdout, /F2[^\n]*\n\s*Verify:/);
+    assert.equal(r.stdout.trimEnd().split("\n").at(-1), "Verdict: HUMAN DECISION");
   });
 
   test("a malformed answers file exits 1 naming it, with nothing on stdout", async () => {
@@ -435,8 +443,7 @@ describe("--fix-diff", () => {
 
   test("stdout is byte-identical with and without --fix-diff, including --json --verdict", () => {
     const c = setup({ "persona-correctness.json": [finding("src/a.ts", 11)] });
-    writeFileSync(join(c.dir, "verified.jsonl"), JSON.stringify({ id: "F1", title: "problem at 11", answer: "CONFIRMED", evidence: "src/a.ts:11" }) + "\n");
-    const base = ["persona-correctness.json", "--json", "--verdict", "2", "--spec", "pass", "--coherence", "pass", "--verify", "pass", "--checks", "pass", "--verified", "verified.jsonl"];
+    const base = ["persona-correctness.json", "--json", "--verdict", "2", "--spec", "pass", "--coherence", "pass", "--verify", "pass", "--checks", "pass"];
     const a = merge(c, base);
     const b = merge(c, [...base, "--fix-diff", "fix-2.patch"]);
     assert.equal(b.code, 0);
