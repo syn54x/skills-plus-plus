@@ -1,0 +1,309 @@
+/**
+ * `spp race` keeps what a Review race says about each raced pull request and reports it back to spp as a Race record.
+ *
+ * - `spp race note <epic> --gate slice|main --pr <pull request URL> --round <R> --head <sha> --merged <file>
+ *   --review-verdict <verdict> --next-verdict <verdict> [--review-tokens <n>] [--review-minutes <m>] [--next-tokens <n>]
+ *   [--next-minutes <m>]` is run by `building` once per raced round, after both reviews have returned. It writes one
+ *   note to the race log beside the Signal log, keyed by the checkout's repo, and nothing to GitHub. `<epic>` is the
+ *   Epic's number in the current repo or its issue URL; `--head` is the commit both reviews read (7 to 40 hex
+ *   characters); `--merged` is the file holding that round's `spp findings merge ... --json --race` output, of which
+ *   each finding's id, source, severity, file, line, title and body are kept, with its first outcome (`confirmed` or
+ *   `refuted` from its Verify pass answer, else `raised`). `<verdict>` is `name=value[,name=value...]`, with `spec`,
+ *   `coherence` and `quality` each `pass` or `fail` and `panel` one of `MERGE`, `FIX FIRST` or `HUMAN DECISION`;
+ *   `--review-verdict` is today's review's and `--next-verdict` is `review-next`'s. The tokens flags take a whole number
+ *   and the minutes flags a number, each left out when the harness reports none. A second call for the same gate, pull
+ *   request and round replaces the first.
+ * - `spp race file <pull request URL> [--confirm <hash>]` builds one {@link RaceRecord} from every round noted for the
+ *   pull request, each finding's outcome taken from the Epic's wave comment when it holds one for the same gate,
+ *   pull request, round and id, and files it as the person's own comment on one issue per repo on
+ *   syn54x/skills-plus-plus, by the Skill feedback rules.
+ *
+ * @module
+ */
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { checkFeedback, formatHit } from "../feedback.ts";
+import { FEEDBACK_REPO, previewHash, repoKey } from "../feedback-file.ts";
+import { GhError, runGh } from "../gh.ts";
+import { find, flagPairs, issueRepo, ownMarkerBody, parseIssue, readTrailer, UsageError, writeOwnMarker } from "../markers.ts";
+import { currentRepo } from "../notes.ts";
+import {
+  buildRecord,
+  type Cost,
+  lastIssue,
+  notesFor,
+  RACE_ISSUE_MARKER,
+  RACE_LABEL,
+  RACE_MARKER,
+  raceIssueBody,
+  raceIssueTitle,
+  readMerged,
+  writeMark,
+  writeNote,
+} from "../race.ts";
+import { lowerMode, readSelfImprovementMode, selfImprovementModeOf } from "../routing.ts";
+import { notCollecting, pluginVersion } from "../signals.ts";
+import { readSubmissionMode, tallySecret } from "../submission.ts";
+import { isPrivate, notFiling, OFF, outboundContext, trusted } from "./feedback.ts";
+import type { GateOutcomes } from "./wave.ts";
+
+export { RACE_ISSUE_MARKER, RACE_LABEL, RACE_MARKER } from "../race.ts";
+export type { RaceRecord, RaceSource } from "../race.ts";
+
+/** The usage text `spp race --help` prints. */
+export const USAGE = `usage: spp race note <epic> --gate slice|main --pr <pull request URL> --round <R> --head <sha> --merged <file>
+                     --review-verdict <verdict> --next-verdict <verdict>
+                     [--review-tokens <n>] [--review-minutes <m>] [--next-tokens <n>] [--next-minutes <m>]
+       spp race file <pull request URL> [--confirm <hash>]
+<verdict> is name=value[,name=value...]: spec, coherence and quality each pass or fail, panel MERGE, "FIX FIRST" or "HUMAN DECISION".
+`;
+
+const PULL_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)$/;
+const VERDICT_VALUES: Record<string, string[]> = { spec: ["pass", "fail"], coherence: ["pass", "fail"], quality: ["pass", "fail"], panel: ["MERGE", "FIX FIRST", "HUMAN DECISION"] };
+const NOTE_FLAGS = ["--gate", "--pr", "--round", "--head", "--merged", "--review-verdict", "--next-verdict", "--review-tokens", "--review-minutes", "--next-tokens", "--next-minutes"];
+const REQUIRED = NOTE_FLAGS.slice(0, 7);
+// The maker the record comment's trailer records.
+const RACE_BY = { skill: "race" };
+
+const fail = (sub: string, message: string) => (process.stderr.write(`spp race ${sub}: ${message}\n`), 1);
+const usage = (sub: string | null, e?: UsageError) => (process.stderr.write((sub && e?.message ? `spp race ${sub}: ${e.message}\n` : "") + USAGE), 1);
+
+/**
+ * Notes a raced round, or files a pull request's Race record.
+ *
+ * @param args - `note <epic>` and its flags, or `file <pull request URL>` with `--confirm <hash>`.
+ * @returns For `note`: `noted <pull request URL> round <R>` and exit 0, with no `gh` call. Under `CI`, under
+ *   Self-improvement mode Off or outside an Attended session it notes nothing, prints `spp race note: not recorded:
+ *   <reason>` on stderr and exits 0, so a build never stops on it. A `--merged` file that cannot be read, is not JSON,
+ *   has no `findings` list or holds a finding with no `source` of `review`, `review-next` or `both` exits 1 with a
+ *   line naming the file, noting nothing.
+ *
+ *   For `file`: the record holds the spp version, the gate, each review's verdict per round and its tokens and minutes
+ *   summed over the rounds that recorded them (`null`, shown as not recorded, when none did), and per finding its
+ *   source, severity, outcome and round. That is all under Self-improvement mode Anonymous, the text showing the
+ *   findings as counts; Full Detail adds the repo, the pull request number, and per finding the head its round read,
+ *   the path, the line and its words (the title, then the body with every fenced block taken out). The mode is the
+ *   lower of the checkout's and the pull request's repo's. The comment starts with `<!-- spp-race-record -->`, then
+ *   text showing every value, then a data trailer whose `key` (a keyed hash of the pull request URL) keeps one comment
+ *   per pull request, so filing again rewrites it. It goes on the issue titled `Race records: <repo key>` (the
+ *   lowercased `owner/repo` under Full Detail, a keyed hash of it under Anonymous) whose body starts with
+ *   `<!-- spp-race/1 -->` and whose trailer holds `{ race: <repo key> }`, opened by the gh user or an OWNER, MEMBER
+ *   or COLLABORATOR: the one this checkout last created or filed on while it is open, else the lowest-numbered one
+ *   the title search returns. None found, it is created with the label `review-race` (created first if missing), or
+ *   with no label when that create fails. Stdout starts with the outbound check's hits on the issue body (when one
+ *   would be created) and the comment. Exit 0 when filed, last line `filed <pull request URL> <comment URL>
+ *   created|existing`. Exit 3 under Submission mode Review with nothing written: `title: <title>` and the issue body,
+ *   or `issue: <issue URL> (by <author>)`, a blank line, the comment, then `confirm: <hash>`; the same command with
+ *   `--confirm <hash>` files that text, and a stale hash previews again. Auto files at once, falling back to Review
+ *   with a line on stderr when either repo is private. Exit 2 when the outbound check blocks, nothing written. Exit 1
+ *   with one `spp race file: <reason>` line under `CI`, outside an Attended session, in a worker's checkout, under
+ *   Off, for a pull request with no note, or on a failing `gh` call.
+ *
+ *   Every form exits 1 on a usage error, with the usage on stderr.
+ * @example
+ * ```bash
+ * spp race note 12 --gate slice --pr https://github.com/acme/app/pull/31 --round 1 --head abc1234 --merged merged.json \
+ *   --review-verdict spec=pass,quality=fail --next-verdict spec=pass,quality=pass --review-tokens 310000 --review-minutes 4.5
+ * spp race file https://github.com/acme/app/pull/31
+ * spp race file https://github.com/acme/app/pull/31 --confirm 9b1c0d2e3f4a
+ * ```
+ */
+export async function run(args: string[]): Promise<number> {
+  const [sub, ...rest] = args;
+  if (sub === "note") return note(rest);
+  if (sub === "file") return file(rest);
+  return usage(null);
+}
+
+function parseVerdict(flag: string, value: string): string {
+  const seen = new Set<string>();
+  for (const pair of value.split(",")) {
+    const [name, v, ...more] = pair.split("=");
+    if (more.length || !VERDICT_VALUES[name]?.includes(v) || seen.has(name)) throw new UsageError(`${flag} takes name=value[,name=value...]: ${JSON.stringify(value)}`);
+    seen.add(name);
+  }
+  return value;
+}
+
+function parseCost(f: Record<string, string>, side: "review" | "next"): Cost {
+  const tokens = f[`--${side}-tokens`];
+  const minutes = f[`--${side}-minutes`];
+  if (tokens !== undefined && !/^\d+$/.test(tokens)) throw new UsageError(`--${side}-tokens takes a whole number of tokens`);
+  if (minutes !== undefined && !/^\d+(\.\d+)?$/.test(minutes)) throw new UsageError(`--${side}-minutes takes a number of minutes`);
+  return { tokens: tokens === undefined ? null : Number(tokens), minutes: minutes === undefined ? null : Number(minutes) };
+}
+
+async function note(args: string[]): Promise<number> {
+  const [epicArg, ...rest] = args;
+  let f: Record<string, string>;
+  let epic: ReturnType<typeof parseIssue>;
+  let verdicts: { review: string; "review-next": string };
+  let cost: { review: Cost; "review-next": Cost };
+  try {
+    if (!epicArg || epicArg.startsWith("--")) throw new UsageError("note takes <epic>");
+    epic = parseIssue(epicArg);
+    f = Object.fromEntries(flagPairs(rest, NOTE_FLAGS));
+    const missing = REQUIRED.find((k) => f[k] === undefined);
+    if (missing) throw new UsageError(`note needs ${missing}`);
+    if (f["--gate"] !== "slice" && f["--gate"] !== "main") throw new UsageError("--gate takes slice or main");
+    if (!PULL_URL.test(f["--pr"])) throw new UsageError("--pr takes a pull request URL, https://github.com/owner/repo/pull/N");
+    if (!/^[1-9]\d*$/.test(f["--round"])) throw new UsageError("--round takes a positive integer");
+    if (!/^[0-9a-f]{7,40}$/i.test(f["--head"])) throw new UsageError("--head takes a commit, 7 to 40 hex characters");
+    verdicts = { review: parseVerdict("--review-verdict", f["--review-verdict"]), "review-next": parseVerdict("--next-verdict", f["--next-verdict"]) };
+    cost = { review: parseCost(f, "review"), "review-next": parseCost(f, "next") };
+  } catch (e) {
+    if (e instanceof UsageError) return usage("note", e);
+    throw e;
+  }
+  const why = notCollecting();
+  if (why) {
+    process.stderr.write(`spp race note: not recorded: ${why}\n`);
+    return 0;
+  }
+  const repo = currentRepo();
+  let findings;
+  try {
+    findings = readMerged(f["--merged"]);
+  } catch (e) {
+    return fail("note", e instanceof Error ? e.message : String(e));
+  }
+  const pr = f["--pr"];
+  const round = Number(f["--round"]);
+  writeNote(repo, { epic: `https://github.com/${issueRepo(epic, repo)}/issues/${epic.number}`, gate: f["--gate"] as "slice" | "main", pr, round, head: f["--head"], verdicts, cost, findings });
+  process.stdout.write(`noted ${pr} round ${round}\n`);
+  return 0;
+}
+
+// The outcome entries of the Epic's trusted wave comment; none when it has no such comment or trailer.
+async function waveOutcomes(epic: string): Promise<GateOutcomes[]> {
+  const wave = await find(parseIssue(epic), "<!-- sdd-wave -->");
+  const outcomes = wave ? readTrailer(wave.body)?.outcomes : undefined;
+  return Array.isArray(outcomes) ? (outcomes as GateOutcomes[]) : [];
+}
+
+const issueUrl = (n: number) => `https://github.com/${FEEDBACK_REPO}/issues/${n}`;
+type Target = { number: number; url: string; author: string };
+
+// The repo key's open issue, opened by an author spp trusts (ADR 0009): the one this checkout last created or filed
+// on, else the lowest-numbered open issue the title search returns whose body starts with the marker and whose trailer
+// holds the key. Never found by its label, which an outside filer may not have been able to add.
+async function findIssue(repo: string, key: string): Promise<Target | null> {
+  const last = lastIssue(repo, key);
+  if (last !== null) {
+    let seen: [string, string | null, string] | null = null;
+    try {
+      seen = JSON.parse(await runGh(["api", `repos/${FEEDBACK_REPO}/issues/${last}`, "--jq", "[.state, .user.login, .author_association] | @json"]));
+    } catch (e) {
+      if (!(e instanceof GhError)) throw e; // deleted or transferred: the search below decides
+    }
+    if (seen?.[0] === "open" && (await trusted(seen[1], seen[2]))) return { number: last, url: issueUrl(last), author: seen[1] ?? "" };
+  }
+  const q = `"${raceIssueTitle(key)}" in:title repo:${FEEDBACK_REPO} is:issue is:open`;
+  const out = await runGh(["api", "--paginate", "-X", "GET", "search/issues", "-f", `q=${q}`, "--jq", ".items[] | [.number, .html_url, .body, .user.login, .author_association] | @json"]);
+  const found = out.split("\n").filter(Boolean).map((l) => JSON.parse(l) as [number, string, string | null, string | null, string]);
+  for (const [number, url, body, login, association] of found.sort((a, b) => a[0] - b[0])) {
+    if ((body ?? "").startsWith(RACE_ISSUE_MARKER) && readTrailer(body ?? "")?.race === key && (await trusted(login, association))) return { number, url, author: login ?? "" };
+  }
+  return null;
+}
+
+// Creates the repo's issue with the label, making the label first (a failure there is ignored), and once more with no
+// label when that create fails, so a filer who may not label still files.
+async function createIssue(title: string, body: string): Promise<{ number: number; url: string }> {
+  const dir = mkdtempSync(join(tmpdir(), "spp-race-"));
+  try {
+    writeFileSync(join(dir, "body.md"), body);
+    try {
+      await runGh(["label", "create", RACE_LABEL, "-R", FEEDBACK_REPO, "--description", "Race records of raced pull requests"]);
+    } catch (e) {
+      if (!(e instanceof GhError)) throw e;
+    }
+    const create = (label: string[]) => runGh(["issue", "create", "-R", FEEDBACK_REPO, "--title", title, ...label, "--body-file", join(dir, "body.md")]);
+    let url: string;
+    try {
+      url = (await create(["--label", RACE_LABEL])).trim();
+    } catch (e) {
+      if (!(e instanceof GhError)) throw e;
+      url = (await create([])).trim();
+    }
+    const n = /\/issues\/(\d+)$/.exec(url);
+    if (!n) throw new GhError(`gh issue create printed no issue URL: ${url}`, 1, url);
+    return { number: Number(n[1]), url };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function file(args: string[]): Promise<number> {
+  const [pr, ...rest] = args;
+  let opts: Record<string, string>;
+  try {
+    if (!pr || !PULL_URL.test(pr)) throw new UsageError("file takes <pull request URL>");
+    opts = Object.fromEntries(flagPairs(rest, ["--confirm"]));
+  } catch (e) {
+    if (e instanceof UsageError) return usage("file", e);
+    throw e;
+  }
+  const refused = notFiling();
+  if (refused) return fail("file", refused);
+  const repo = currentRepo();
+  const notes = notesFor(repo, pr);
+  if (!notes.length) return fail("file", `no race noted for ${pr}`);
+  const [, prRepo, prNumber] = PULL_URL.exec(pr)!;
+
+  try {
+    const mode = lowerMode(readSelfImprovementMode(process.cwd()), await selfImprovementModeOf(prRepo, process.cwd(), repo));
+    if (mode === "Off") return fail("file", OFF);
+
+    let auto = readSubmissionMode(repo) === "Auto";
+    for (const r of auto ? [...new Map([repo, prRepo].map((x) => [x.toLowerCase(), x])).values()] : []) {
+      if (!(await isPrivate(r))) continue;
+      process.stderr.write(`spp race file: Submission mode Auto falls back to Review: ${r} is private\n`);
+      auto = false;
+      break;
+    }
+
+    const secret = tallySecret();
+    const key = mode === "Full Detail" ? prRepo.toLowerCase() : repoKey(prRepo, secret);
+    const record = buildRecord(notes, await waveOutcomes(notes.at(-1)!.epic), {
+      key: repoKey(pr.toLowerCase(), secret),
+      version: pluginVersion(),
+      mode,
+      auto,
+      repo: prRepo,
+      pr: Number(prNumber),
+    });
+    const comment = ownMarkerBody(RACE_MARKER, record.render, record.data, RACE_BY);
+    const issue = await findIssue(repo, key);
+    const title = raceIssueTitle(key);
+    const body = issue ? null : raceIssueBody(key);
+    const ctx = outboundContext({ profile: mode, ownRepo: repo, names: prRepo.toLowerCase() === repo.toLowerCase() ? [] : [prRepo], titles: [] });
+    const hits = [...(body ? checkFeedback(body, ctx) : []), ...checkFeedback(comment, ctx)];
+    for (const h of hits) process.stdout.write(formatHit(h) + "\n");
+    if (hits.some((h) => h.level === "block")) return 2;
+
+    if (!auto) {
+      const preview = `${issue ? `issue: ${issue.url} (by ${issue.author})\n` : `title: ${title}\n${body}`}\n${comment}`;
+      const hash = previewHash(preview);
+      if (opts["--confirm"] !== hash) {
+        process.stdout.write(`${preview}confirm: ${hash}\n`);
+        return 3;
+      }
+    }
+
+    let target: { number: number; url: string } | null = issue;
+    if (!target) {
+      target = await createIssue(title, body!);
+      // The public issue exists from here on, so it is remembered before the record, which may still fail.
+      writeMark(repo, { type: "created", key, issue: target.number });
+    }
+    const url = await writeOwnMarker(target.url, RACE_MARKER, comment, "key");
+    writeMark(repo, { type: "filed", pr, issue: target.number, key });
+    process.stdout.write(`filed ${pr} ${url} ${issue ? "existing" : "created"}\n`);
+    return 0;
+  } catch (e) {
+    if (e instanceof GhError) return fail("file", e.message);
+    throw e;
+  }
+}
