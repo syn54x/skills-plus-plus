@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { repoKey } from "../src/feedback-file.ts";
 import { readTrailer } from "../src/markers.ts";
-import { pendingRaces, skipRace } from "../src/race.ts";
+import { pendingRaces, RACE_ISSUE_MARKER, RACE_MARKER, skipRace } from "../src/race.ts";
 import { pluginVersion } from "../src/signals.ts";
 import { encodeTrailer } from "../src/snapshot.ts";
 import { runCase } from "./harness.ts";
@@ -608,4 +608,92 @@ test("spp race --help prints every form", async () => {
   assert.match(r.stdout, /spp race file <pull request URL>/);
   assert.match(r.stdout, /spp race pending\n/);
   assert.match(r.stdout, /spp race skip <pull request URL>\n/);
+});
+
+describe("spp race totals", () => {
+  const SEARCH_ALL = `api --paginate -X GET search/issues -f q="Race records: " in:title repo:${FEEDBACK} is:issue --jq .items[] | [.number, .title, .body] | @json`;
+  const ALL_COMMENTS = (n: number) => `api repos/${FEEDBACK}/issues/${n}/comments --paginate --jq .[] | [.body] | @json`;
+  const ISSUE_BODY = `${RACE_ISSUE_MARKER}\nRace records of one repo.\n`;
+  type Rev = { tokens: number | null; minutes: number | null };
+  const rec = (gate: string, review: Rev, next: Rev, findings: [string, string][]) => ({
+    record: 1,
+    key: "k",
+    version: "2.0.0",
+    gate,
+    mode: "Anonymous",
+    auto: false,
+    reviews: { review: { verdicts: [], ...review }, "review-next": { verdicts: [], ...next } },
+    findings: findings.map(([source, outcome]) => ({ source, severity: "important", outcome, round: 1 })),
+  });
+  const comment = (data: Record<string, unknown>) => `${RACE_MARKER}\nreadable text\n\n${encodeTrailer(data)}\n`;
+  const lines = (...bodies: string[]) => bodies.map((b) => JSON.stringify([b])).join("\n") + "\n";
+  const issues = (...rows: [number, string, string][]) => ({ [SEARCH_ALL]: { stdout: rows.map((r) => JSON.stringify(r)).join("\n") + "\n" } });
+
+  const slice1 = rec("slice", { tokens: 100, minutes: 1.5 }, { tokens: 40, minutes: 0.5 }, [["review", "fixed"], ["review", "dismissed"], ["review-next", "fixed"], ["review-next", "refuted"]]);
+  const slice2 = rec("slice", { tokens: null, minutes: null }, { tokens: 60, minutes: 2 }, [["both", "fixed"], ["review-next", "confirmed"], ["review", "raised"]]);
+  const main1 = rec("main", { tokens: 900, minutes: 31 }, { tokens: 150, minutes: 4.25 }, [["review", "fixed"], ["review-next", "dismissed"]]);
+  const HAPPY = {
+    ...issues([900, "Race records: abc", ISSUE_BODY], [901, "Race records: acme/app", ISSUE_BODY]),
+    [ALL_COMMENTS(900)]: { stdout: lines(comment(slice1), comment(slice2)) },
+    [ALL_COMMENTS(901)]: { stdout: lines(comment(main1)) },
+  };
+  const HAPPY_OUT = [
+    "Slice gate: 2 Race records",
+    "  review: fixed 2, false alarms 1, cost 100 tokens (1 not recorded), 1.5 minutes (1 not recorded)",
+    "  review-next: fixed 2, false alarms 1, cost 100 tokens, 2.5 minutes",
+    "Main gate: 1 Race record",
+    "  review: fixed 1, false alarms 0, cost 900 tokens, 31.0 minutes",
+    "  review-next: fixed 0, false alarms 1, cost 150 tokens, 4.3 minutes",
+    "",
+  ].join("\n");
+
+  test("it sums every Race record per gate and review, with no gh write", async () => {
+    const r = await race(checkout(), ["totals"], HAPPY);
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(r.stdout, HAPPY_OUT);
+    assert.equal(r.stderr, "");
+    assert.deepEqual(writes(r), []);
+  });
+
+  test("with no Race records both gates print zeros", async () => {
+    const r = await race(checkout(), ["totals"], issues());
+    assert.equal(r.code, 0, r.stderr);
+    const zero = (name: string) => `  ${name}: fixed 0, false alarms 0, cost 0 tokens, 0.0 minutes\n`;
+    const gate = (name: string) => `${name} gate: 0 Race records\n${zero("review")}${zero("review-next")}`;
+    assert.equal(r.stdout, gate("Slice") + gate("Main"));
+  });
+
+  test("an issue without the body marker and a remark are passed over; unreadable records are skipped and counted", async () => {
+    const gh = {
+      ...issues([800, "Race records: acme/app", "no marker here\n"], [900, "Race records: abc", ISSUE_BODY]),
+      [ALL_COMMENTS(800)]: { stdout: lines(comment(main1)) },
+      [ALL_COMMENTS(900)]: { stdout: lines(comment(slice1), "a person's remark", `${RACE_MARKER}\nno trailer\n`) },
+    };
+    const r = await race(checkout(), ["totals"], gh);
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(r.stderr, "spp race totals: skipped 1 unreadable Race records\n");
+    assert.match(r.stdout, /^Slice gate: 1 Race record\n  review: fixed 1, false alarms 1, cost 100 tokens, 1\.5 minutes\n/);
+    assert.match(r.stdout, /Main gate: 0 Race records\n/);
+  });
+
+  test("it prints the same totals under Self-improvement mode Off and with CI set, and holds no rate or verdict", async () => {
+    const r = await race(checkout("Off"), ["totals"], HAPPY, { ci: "true", attended: false });
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(r.stdout, HAPPY_OUT);
+    assert.doesNotMatch(r.stdout, /%|rate|winner|pass|fail/i);
+  });
+
+  test("a failing gh call exits 1 with one totals line and no stdout", async () => {
+    const r = await race(checkout(), ["totals"], { [SEARCH_ALL]: { stderr: "boom", code: 1 } });
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /^spp race totals: /);
+    assert.equal(r.stdout, "");
+  });
+
+  test("an extra argument exits 1 with the usage", async () => {
+    const r = await race(checkout(), ["totals", "extra"], {});
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /usage: spp race note/);
+    assert.equal(r.stdout, "");
+  });
 });

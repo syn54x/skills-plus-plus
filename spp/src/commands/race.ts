@@ -20,6 +20,8 @@
  * - `spp race pending` lists the pending Race records of the checkout's repo, one per raced pull request with a round
  *   noted since it was last filed. `spp feedback checkpoint` offers them after the Skill feedback candidates.
  * - `spp race skip <pull request URL>` drops a pull request's Race record for good, so no later round offers it again.
+- `spp race totals` reads every filed Race record and prints, for the Slice gate and the Main gate, how many there are
+  and, per review, the findings it raised that were fixed or turned out false alarms, and its cost. It computes no bar.
  *
  * @module
  */
@@ -37,11 +39,13 @@ import {
   lastIssue,
   notesFor,
   pendingRaces,
+  REVIEWS,
   RACE_ISSUE_MARKER,
   RACE_LABEL,
   RACE_MARKER,
   raceIssueBody,
   raceIssueTitle,
+  type RaceRecord,
   readMerged,
   skipRace,
   writeMark,
@@ -63,6 +67,7 @@ export const USAGE = `usage: spp race note <epic> --gate slice|main --pr <pull r
        spp race file <pull request URL> [--confirm <hash>]
        spp race pending
        spp race skip <pull request URL>
+       spp race totals
 <verdict> is name=value[,name=value...]: spec, coherence and quality each pass or fail, panel MERGE, "FIX FIRST" or "HUMAN DECISION".
 `;
 
@@ -117,6 +122,20 @@ const usage = (sub: string | null, e?: UsageError) => (process.stderr.write((sub
  *   A pull request the race log holds no note for exits 1 with `spp race skip: no Race record noted for <pull request
  *   URL>` on stderr. It posts nothing, so it runs anywhere.
  *
+ *   For `totals`: it reads every issue on syn54x/skills-plus-plus (open or closed, whoever opened it, labelled or not)
+ *   whose title starts with `Race records: ` and whose body starts with `<!-- spp-race/1 -->`, and on each every comment
+ *   (whoever wrote it) that starts with `<!-- spp-race-record -->`, every page of both. Stdout is a `Slice gate: <n> Race
+ *   record(s)` block then a `Main gate:` block, each with a `review` line and a `review-next` line reading `fixed <n>,
+ *   false alarms <n>, cost <n> tokens, <m> minutes`. A finding counts as fixed when its outcome is `fixed` and as a
+ *   false alarm when it is `refuted` or `dismissed`, for the review that raised it (both, when its source is `both`);
+ *   `raised` and `confirmed` count as neither. Cost sums what the gate's records recorded, a `null` left out and
+ *   counted as ` (<n> not recorded)` after the unit. No rate, ratio or verdict is printed and the exit code never
+ *   depends on the numbers. A record comment that does not decode to a record of format 1 with a gate of `slice` or
+ *   `main` is left out of every sum and adds one `spp race totals: skipped <n> unreadable Race records` line on stderr,
+ *   still exit 0. It files nothing, so it prints the same under any Self-improvement mode, under `CI` and outside an
+ *   Attended session. A failing `gh` call exits 1 with one `spp race totals: <reason>` line and no totals; any
+ *   argument after `totals` is a usage error.
+ *
  *   Every form exits 1 on a usage error, with the usage on stderr.
  * @example
  * ```bash
@@ -126,6 +145,7 @@ const usage = (sub: string | null, e?: UsageError) => (process.stderr.write((sub
  * spp race file https://github.com/acme/app/pull/31 --confirm 9b1c0d2e3f4a
  * spp race pending
  * spp race skip https://github.com/acme/app/pull/31
+ * spp race totals
  * ```
  */
 export async function run(args: string[]): Promise<number> {
@@ -134,6 +154,7 @@ export async function run(args: string[]): Promise<number> {
   if (sub === "file") return file(rest);
   if (sub === "pending" && !rest.length) return pending();
   if (sub === "skip" && rest.length === 1) return skip(rest[0]);
+  if (sub === "totals" && !rest.length) return totals();
   return usage(null);
 }
 
@@ -146,6 +167,75 @@ function pending(): number {
     return fail("pending", e instanceof Error ? e.message : String(e));
   }
   for (const r of pendingRaces(repo)) process.stdout.write(`${r.pr} ${r.gate} ${r.epic}\n`);
+  return 0;
+}
+
+type Sums = { fixed: number; falseAlarms: number; tokens: number; tokensMissing: number; minutes: number; minutesMissing: number };
+type GateTotals = { records: number } & Record<"review" | "review-next", Sums>;
+
+// Sums decoded Race records per gate and review. A null cost is left out of its sum and counted, never read as 0.
+function raceTotals(records: RaceRecord[]): Record<"slice" | "main", GateTotals> {
+  const sums = (): Sums => ({ fixed: 0, falseAlarms: 0, tokens: 0, tokensMissing: 0, minutes: 0, minutesMissing: 0 });
+  const gate = (): GateTotals => ({ records: 0, review: sums(), "review-next": sums() });
+  const out = { slice: gate(), main: gate() };
+  for (const r of records) {
+    const g = out[r.gate];
+    g.records++;
+    for (const review of REVIEWS) {
+      const s = g[review];
+      const cost = r.reviews[review];
+      if (cost.tokens === null) s.tokensMissing++;
+      else s.tokens += cost.tokens;
+      if (cost.minutes === null) s.minutesMissing++;
+      else s.minutes += cost.minutes;
+      for (const f of r.findings) {
+        if (f.source !== review && f.source !== "both") continue;
+        if (f.outcome === "fixed") s.fixed++;
+        else if (f.outcome === "refuted" || f.outcome === "dismissed") s.falseAlarms++;
+      }
+    }
+  }
+  return out;
+}
+
+const gateLine = (name: string, n: number) => `${name} gate: ${n} Race record${n === 1 ? "" : "s"}`;
+const unit = (missing: number, text: string) => `${text}${missing ? ` (${missing} not recorded)` : ""}`;
+
+// Reads and prints only, so it is not gated. Race record issues are found by title prefix and body marker, never by
+// label, and read whoever wrote them (ADR 0009 limits what spp acts on, and this acts on nothing).
+async function totals(): Promise<number> {
+  const records: RaceRecord[] = [];
+  let skipped = 0;
+  try {
+    const q = `"${raceIssueTitle("")}" in:title repo:${FEEDBACK_REPO} is:issue`;
+    const found = await runGh(["api", "--paginate", "-X", "GET", "search/issues", "-f", `q=${q}`, "--jq", ".items[] | [.number, .title, .body] | @json"]);
+    for (const l of found.split("\n").filter(Boolean)) {
+      const [number, title, body] = JSON.parse(l) as [number, string, string | null];
+      if (!title.startsWith(raceIssueTitle("")) || (body ?? "").split("\n")[0].trimEnd() !== RACE_ISSUE_MARKER) continue;
+      const out = await runGh(["api", `repos/${FEEDBACK_REPO}/issues/${number}/comments`, "--paginate", "--jq", ".[] | [.body] | @json"]);
+      for (const c of out.split("\n").filter(Boolean)) {
+        const [text] = JSON.parse(c) as [string];
+        if (text.split("\n")[0].trimEnd() !== RACE_MARKER) continue;
+        const data = readTrailer(text) as RaceRecord | null;
+        if (data?.record === 1 && (data.gate === "slice" || data.gate === "main") && REVIEWS.every((v) => data.reviews?.[v]) && Array.isArray(data.findings)) records.push(data);
+        else skipped++;
+      }
+    }
+  } catch (e) {
+    if (e instanceof GhError) return fail("totals", e.message);
+    throw e;
+  }
+  const t = raceTotals(records);
+  let out = "";
+  for (const [name, gate] of [["Slice", "slice"], ["Main", "main"]] as const) {
+    out += gateLine(name, t[gate].records) + "\n";
+    for (const review of REVIEWS) {
+      const s = t[gate][review];
+      out += `  ${review}: fixed ${s.fixed}, false alarms ${s.falseAlarms}, cost ${unit(s.tokensMissing, `${s.tokens} tokens`)}, ${unit(s.minutesMissing, `${s.minutes.toFixed(1)} minutes`)}\n`;
+    }
+  }
+  process.stdout.write(out);
+  if (skipped) process.stderr.write(`spp race totals: skipped ${skipped} unreadable Race records\n`);
   return 0;
 }
 
