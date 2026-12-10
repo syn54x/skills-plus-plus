@@ -1,0 +1,7 @@
+{
+  "persona": "review",
+  "findings": [
+    { "file": "src/a.ts", "line": 10, "title": "Retry is unbounded", "severity": "important", "confidence": 100, "law": "CLAUDE.md#Checks", "body": "loops forever on a 500 · cap it at 3" },
+    { "file": "src/b.ts", "line": 3, "title": "Name says nothing", "severity": "minor", "confidence": 100, "body": "rename x to retries" }
+  ]
+}

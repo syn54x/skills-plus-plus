@@ -1,0 +1,43 @@
+{
+  "findings": [
+    {
+      "id": "F1",
+      "file": "src/a.ts",
+      "line": 10,
+      "title": "Retry is unbounded",
+      "severity": "important",
+      "personas": ["review"],
+      "law": "CLAUDE.md#Checks",
+      "body": "loops forever on a 500 · cap it at 3",
+      "source": "both",
+      "next": ["N1"],
+      "verify": { "answer": "CONFIRMED", "evidence": "src/a.ts:12 while (true) with no break" }
+    },
+    {
+      "id": "F2",
+      "file": "src/b.ts",
+      "line": 3,
+      "title": "Name says nothing",
+      "severity": "minor",
+      "personas": ["review"],
+      "body": "rename x to retries",
+      "source": "review"
+    },
+    {
+      "id": "N2",
+      "file": "src/c.ts",
+      "line": 7,
+      "title": "Unescaped input",
+      "severity": "important",
+      "personas": ["review-next"],
+      "body": "name reaches innerHTML",
+      "source": "review-next",
+      "verify": { "answer": "REFUTED", "evidence": "src/c.ts:5 escapes name first" }
+    }
+  ],
+  "counts": {
+    "severity": { "critical": 0, "important": 1, "minor": 1 },
+    "persona": { "review": 2 },
+    "source": { "review": 1, "review-next": 1, "both": 1 }
+  }
+}
