@@ -676,6 +676,16 @@ describe("spp race totals", () => {
     assert.match(r.stdout, /Main gate: 0 Race records\n/);
   });
 
+  test("a record whose fields have the wrong types is unreadable and never blocks or corrupts the totals", async () => {
+    const withReview = (over: Record<string, unknown>) => ({ ...slice1, reviews: { ...slice1.reviews, review: { verdicts: [], tokens: 1, minutes: 1, ...over } } });
+    const bad = [{ ...slice1, findings: [null] }, { ...slice1, reviews: { ...slice1.reviews, review: {} } }, withReview({ minutes: "2" }), withReview({ tokens: "7" })];
+    const gh = { ...issues([900, "Race records: abc", ISSUE_BODY]), [ALL_COMMENTS(900)]: { stdout: lines(comment(slice1), ...bad.map(comment)) } };
+    const r = await race(checkout(), ["totals"], gh);
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(r.stderr, "spp race totals: skipped 4 unreadable Race records\n");
+    assert.match(r.stdout, /^Slice gate: 1 Race record\n  review: fixed 1, false alarms 1, cost 100 tokens, 1\.5 minutes\n/);
+  });
+
   test("it prints the same totals under Self-improvement mode Off and with CI set, and holds no rate or verdict", async () => {
     const r = await race(checkout("Off"), ["totals"], HAPPY, { ci: "true", attended: false });
     assert.equal(r.code, 0, r.stderr);

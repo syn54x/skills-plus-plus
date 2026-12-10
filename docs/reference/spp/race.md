@@ -20,7 +20,7 @@
   noted since it was last filed. `spp feedback checkpoint` offers them after the Skill feedback candidates.
 - `spp race skip <pull request URL>` drops a pull request's Race record for good, so no later round offers it again.
 - `spp race totals` reads every filed Race record and prints, for the Slice gate and the Main gate, how many there are
- and, per review, the findings it raised that were fixed or turned out false alarms, and its cost. It computes no bar.
+  and, per review, the findings it raised that were fixed or turned out false alarms, and its cost. It computes no bar.
 
 ## Functions
 

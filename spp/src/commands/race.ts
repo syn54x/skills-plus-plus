@@ -20,8 +20,8 @@
  * - `spp race pending` lists the pending Race records of the checkout's repo, one per raced pull request with a round
  *   noted since it was last filed. `spp feedback checkpoint` offers them after the Skill feedback candidates.
  * - `spp race skip <pull request URL>` drops a pull request's Race record for good, so no later round offers it again.
-- `spp race totals` reads every filed Race record and prints, for the Slice gate and the Main gate, how many there are
-  and, per review, the findings it raised that were fixed or turned out false alarms, and its cost. It computes no bar.
+ * - `spp race totals` reads every filed Race record and prints, for the Slice gate and the Main gate, how many there are
+ *   and, per review, the findings it raised that were fixed or turned out false alarms, and its cost. It computes no bar.
  *
  * @module
  */
@@ -198,6 +198,21 @@ function raceTotals(records: RaceRecord[]): Record<"slice" | "main", GateTotals>
   return out;
 }
 
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+const numberOrNull = (v: unknown) => v === null || (typeof v === "number" && Number.isFinite(v));
+
+// Anyone may post a comment on a Race records issue, so a record is summed only when every field the sums read has its type.
+function readable(data: unknown): data is RaceRecord {
+  if (!isObject(data) || data.record !== 1 || (data.gate !== "slice" && data.gate !== "main")) return false;
+  const { reviews, findings } = data;
+  return (
+    isObject(reviews) &&
+    REVIEWS.every((v) => isObject(reviews[v]) && numberOrNull(reviews[v].tokens) && numberOrNull(reviews[v].minutes)) &&
+    Array.isArray(findings) &&
+    findings.every(isObject)
+  );
+}
+
 const gateLine = (name: string, n: number) => `${name} gate: ${n} Race record${n === 1 ? "" : "s"}`;
 const unit = (missing: number, text: string) => `${text}${missing ? ` (${missing} not recorded)` : ""}`;
 
@@ -217,7 +232,7 @@ async function totals(): Promise<number> {
         const [text] = JSON.parse(c) as [string];
         if (text.split("\n")[0].trimEnd() !== RACE_MARKER) continue;
         const data = readTrailer(text) as RaceRecord | null;
-        if (data?.record === 1 && (data.gate === "slice" || data.gate === "main") && REVIEWS.every((v) => data.reviews?.[v]) && Array.isArray(data.findings)) records.push(data);
+        if (readable(data)) records.push(data);
         else skipped++;
       }
     }
