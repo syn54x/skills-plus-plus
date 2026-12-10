@@ -88,9 +88,13 @@ For `note`: `noted <pull request URL> round <R>` and exit 0, with no `gh` call. 
   trusted authors` block then a `Main gate:` block, each with two `review` lines and two `review-next` lines reading
   `fixed <n>, false alarms <n>, cost <n> tokens, <m> minutes`, the first ending ` (trusted authors)` and the second `
   (everyone)`, then one line saying what the columns hold. A finding counts as fixed when its outcome is `fixed` and
-  as a false alarm when it is `refuted` or `dismissed`, for the review that raised it (both, when its source is
-  `both`); `raised` and `confirmed` count as neither. A finding only `review` raised has no verifier, so its false
-  alarms are the ones a person dismissed, while `review-next`'s also hold those its verifier refuted. Cost sums what the gate's records recorded, a `null` left out and
+  as a false alarm when it is `refuted` or `dismissed`, for the review that raised it; `raised` and `confirmed`
+  count as neither. A shared finding (`both`) counts its own outcome, today's side, for `review`, and the outcome of
+  each of its `nextFindings` for `review-next`, so a refuted review-next side is never `review`'s false alarm; one
+  filed before records kept the sides has no `nextFindings` and counts its outcome for both. A record whose
+  `nextFindings` is not a list of objects with a known severity and outcome is unreadable. `review` has no verifier,
+  so its false alarms are the ones a person dismissed, while `review-next`'s also hold those its verifier refuted.
+  Cost sums what the gate's records recorded, a `null` left out and
   counted as ` (<n> not recorded)` after the unit. No rate, ratio or verdict is printed and the exit code never
   depends on the numbers. A record comment that does not decode to a record of format 1 with a gate of `slice` or
   `main` is left out of every sum and adds one `spp race totals: skipped <n> unreadable Race records` line on stderr,
