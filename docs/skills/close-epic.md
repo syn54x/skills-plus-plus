@@ -34,7 +34,7 @@ A zero claims the thing did not happen; "not found" says the record that would s
 Each finding in a failed gate verdict is tagged with the Law it cites, and `spp retro` totals them per tag. The skill then splits those totals in two. Findings citing a Law the worker was given (the Epic, the Sub-issue, a cited document, a skill rule, or a file on your Laws line) mean the worker was given the rule but still broke it. Findings citing a repo file outside the Laws line mean no one told the worker to read it, and the fix is one line in the Routing block.
 
 **What leaves my repo?**
-Only Skill feedback issues on `syn54x/skills-plus-plus`, one per skill step and category, each with a tally comment from you for every repo you file from. spp adds your tally only to an issue a maintainer or you opened, never to a stranger's. Two settings decide what they say and who files them. Your repo's Self-improvement mode (the `Self-improvement mode:` line of the Routing block) sets what an issue may contain:
+Skill feedback issues on `syn54x/skills-plus-plus`, one per skill step and category, each with a tally comment from you for every repo you file from. spp adds your tally only to an issue a maintainer or you opened, never to a stranger's. When your repo runs a Review race, Race records leave too: one comment from you per raced pull request, on one `Race records:` issue per repo, holding each review's verdicts and cost and each finding's source, severity and outcome, filed by `spp race file` under the same rules. Two settings decide what they say and who files them. Your repo's Self-improvement mode (the `Self-improvement mode:` line of the Routing block) sets what an issue may contain:
 
 | Self-improvement mode | What an issue may contain |
 | --- | --- |

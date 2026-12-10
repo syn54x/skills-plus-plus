@@ -51,7 +51,8 @@ export const USAGE = `usage: spp feedback check <body-file> [--title-file <file>
 <change> is one of: ${CHANGES.join(", ")}
 `;
 const OWNER_REPO = /^[\w.-]+\/[\w.-]+$/;
-const OFF = "Self-improvement mode is Off (or unset): nothing may be filed";
+/** @internal The reason filing refuses under Self-improvement mode Off, shared with `spp race file`. */
+export const OFF = "Self-improvement mode is Off (or unset): nothing may be filed";
 const SUBMISSION_MODES: SubmissionMode[] = ["Auto", "Review"];
 
 /** The steps `spp feedback checkpoint` prints after the pending candidates, for the agent at the checkpoint. */
@@ -73,8 +74,10 @@ const usage = (sub: string, e: UsageError) => (process.stderr.write((e.message ?
 /**
  * The outbound check's context as `check` and `file` both gather it: the person's own repo, the repo names the report
  * must not leak, the titles, and the paths `git ls-files` lists, read once per run.
+ *
+ * @internal
  */
-function outboundContext(ctx: Omit<FeedbackContext, "paths">): FeedbackContext {
+export function outboundContext(ctx: Omit<FeedbackContext, "paths">): FeedbackContext {
   const paths = execFileSync("git", ["ls-files", "--full-name", "-z", "--", ":/"], { encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
   return { ...ctx, paths };
 }
@@ -194,10 +197,13 @@ function submission(value: string | undefined): number {
   return 0;
 }
 
-// Filing never runs in a worker and needs what recording needs: the reason it may not, or null when it may. The
-// recording gate's reason is mapped, never worked out again. Skipping posts nothing, so it is not gated.
 const NOT_FILED = { CI: "not filed: CI", "Self-improvement mode is Off": OFF, "not an attended session": "not filed: not an Attended session" } as const;
-function notFiling(): string | null {
+/**
+ * @internal Filing never runs in a worker and needs what recording needs: the reason it may not, or null when it may.
+ * The recording gate's reason is mapped, never worked out again. Skipping posts nothing, so it is not gated.
+ * `spp race file` shares it.
+ */
+export function notFiling(): string | null {
   if (workerTicket(process.cwd()) !== null) return "not filed: a worker never files";
   const why = notCollecting();
   return why && NOT_FILED[why];
@@ -221,14 +227,17 @@ async function epicRepos(arg: string): Promise<string[]> {
   return Array.isArray(data.repos) ? data.repos.filter((r): r is string => typeof r === "string") : [];
 }
 
-const isPrivate = async (repo: string) => (JSON.parse(await runGh(["repo", "view", repo, "--json", "isPrivate"])) as { isPrivate?: boolean }).isPrivate === true;
+/** @internal Whether GitHub marks `repo` private. */
+export const isPrivate = async (repo: string) => (JSON.parse(await runGh(["repo", "view", repo, "--json", "isPrivate"])) as { isPrivate?: boolean }).isPrivate === true;
 const issueUrl = (n: number) => `https://github.com/${FEEDBACK_REPO}/issues/${n}`;
 // The maker the tally comment's trailer records.
 const TALLY_BY = { skill: "feedback" };
 
-// Whether spp may act on what this author wrote (ADR 0009), as `find` decides it: the gh user is asked only when the
-// association does not settle it.
-const trusted = async (login: string | null, association: string) =>
+/**
+ * @internal Whether spp may act on what this author wrote (ADR 0009), as `find` decides it: the gh user is asked only
+ * when the association does not settle it.
+ */
+export const trusted = async (login: string | null, association: string) =>
   trustedAuthor(login, association, TRUSTED_ASSOCIATIONS.includes(association) ? null : await viewerLogin());
 
 type Group = { number: number; url: string; author: string };

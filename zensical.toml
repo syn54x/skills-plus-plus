@@ -88,6 +88,7 @@ nav = [
     { "spp plan" = "reference/spp/plan.md" },
     { "spp preflight" = "reference/spp/preflight.md" },
     { "spp progress" = "reference/spp/progress.md" },
+    { "spp race" = "reference/spp/race.md" },
     { "spp retro" = "reference/spp/retro.md" },
     { "spp signal" = "reference/spp/signal.md" },
     { "spp gate" = "reference/spp/gate.md" },

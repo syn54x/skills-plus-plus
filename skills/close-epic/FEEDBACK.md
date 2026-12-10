@@ -115,3 +115,28 @@ spp feedback file "$FP" --epic "$EPIC" --change 'add a check' --note 'The step'\
 Write `--change` and `--note` in single quotes, with each `'` inside them as `'\''`, so the shell passes the text unchanged.
 
 It finds the open grouped issue for the fingerprint, or creates one titled `<skill> <step>: <category> (<signals>/<runs> runs)` with the `skill-feedback` label, then writes the person's own tally comment on it. Only an issue opened by the person or an owner, member or collaborator of `syn54x/skills-plus-plus` counts as the group; a stranger's issue carrying the fingerprint is passed over. The person keeps one tally per repo they file from, keyed by a hash of the repo under a secret in their spp config, so the key names no repo and filing from a second repo never overwrites the first. It files only in an Attended session and never from a worker; otherwise it exits 1 with the reason. Under Review it first prints the preview (naming the existing issue's author) and `confirm: <hash>` and exits 3; the same command with `--confirm <hash>` files that text. Exit 0 ends with `filed <fingerprint> <issue URL> created|existing`. `spp feedback skip "$FP"` drops a candidate for good.
+
+## Race records
+
+A **Race record** reports one raced pull request back to spp, under the same rules as Skill feedback. It has two forms:
+
+```bash
+spp race note "$EPIC" --gate slice --pr "$PR_URL" --round 1 --head "$SHA" --merged merged.json \
+  --review-verdict spec=pass,quality=fail --next-verdict spec=pass,quality=pass --review-tokens 310000 --review-minutes 4.5
+spp race file "$PR_URL"
+```
+
+`building` runs `note` once per raced round, after both reviews return. It keeps the round in a local race log beside the Signal log and writes nothing to GitHub. Under `CI`, under Off or outside an Attended session it notes nothing and exits 0. `--merged` is the round's `spp findings merge ... --json --race` file. A cost flag left out is recorded as not recorded, never as 0.
+
+`file` builds one record from every round noted for the pull request. Each finding's outcome is the one the Epic's wave comment holds for its gate, pull request, round and id, else its note's. What the record holds depends on the lower of the checkout's mode and the pull request's repo's:
+
+| Self-improvement mode | What a Race record holds |
+| --- | --- |
+| Anonymous | the spp version, the gate, each review's verdicts per round and its summed tokens and minutes, and each finding's source, severity, outcome and round, shown as counts |
+| Full Detail | the same, plus the repo, the pull request number, and per finding the head commit its round read, the path, the line and its words (the title, then the body with every fenced block taken out) |
+
+It never holds code. The readable text shows every value the trailer holds, because the preview is what the person approves. A finding's path and words show as code spans, so an `@name` in them mentions nobody and a `#12` links no issue.
+
+The record is the person's own comment, starting `<!-- spp-race-record -->`, on one issue per repo on `syn54x/skills-plus-plus`, titled `Race records: <repo key>`. The repo key is the lowercased `owner/repo` under Full Detail, and under Anonymous a hash of it under the person's tally secret, so the title names no project. The issue is found by that title and its body's `<!-- spp-race/1 -->` marker and trailer, never by its label, and only one the person or an owner, member or collaborator opened counts. A missing issue is created with the `review-race` label, or with no label when the filer may not add one. Filing the same pull request again rewrites the person's comment for it.
+
+`file` follows every rule of `spp feedback file`: no filing under `CI`, outside an Attended session, in a worker or under Off; the outbound check on the issue body and the comment (exit 2 when it blocks); a preview and `confirm: <hash>` under Review (exit 3); Auto falling back to Review for a private repo. Exit 0 ends with `filed <pull request URL> <comment URL> created|existing`.
