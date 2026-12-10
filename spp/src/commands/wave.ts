@@ -22,14 +22,21 @@
  *   epic's repos; anything else is a usage error), so each repo's pull request keeps its own round 1. A call with no
  *   `--pr` keys the round among the entries with no `pr`, as the trailers written before `--pr` hold them. The comment
  *   lists the entries with no `pr` first, then each pull request's rounds in round order, pull requests in URL order.
- * - `spp wave <epic> outcomes --gate slice|main --pr URL --round R [--merged <file>] [--set F1=fixed,...]` records
- *   what became of each review finding at one gate (a Slice gate or the Main gate), on one pull request, in one
- *   round, so a hit rate (how many raised findings turned out real) can be computed over Epics. `--merged` takes the
- *   `--json` output of `spp findings merge ... --verified` and records each finding that carries `verify` as
- *   `confirmed` or `refuted`; a finding with no `verify` (a Minor one) is not recorded. `--set` marks findings already
- *   recorded for that gate, pull request and round `fixed` or `dismissed`. A `--merged` write replaces the whole
- *   entry with the same gate, `pr` and round, and a `--set` write changes only the findings it names. Entries list
- *   `slice` before `main`, then by `pr` URL, then by round.
+ * - `spp wave <epic> outcomes --gate slice|main --pr URL --round R [--merged <file>] [--set F1=fixed,N2=dismissed]`
+ *   records what became of each review finding at one gate (a Slice gate or the Main gate), on one pull request, in
+ *   one round, so a hit rate (how many raised findings turned out real) can be computed over Epics. `--merged` takes
+ *   the `--json` output of `spp findings merge ... --verified` and records each finding that carries `verify` as
+ *   `confirmed` or `refuted`; a finding with no `verify` (a Minor one) is not recorded. A raced gate's `--merged`
+ *   file, the output of `spp findings merge ... --race`, is told by a `source` on any finding: every finding in it is
+ *   recorded, Minor ones included, with its `source` (`review`, `review-next` or `both`), `file`, `line` and, on a
+ *   shared finding, the `N<n>` ids it took in `next`; its outcome is `confirmed` or `refuted` when it carries
+ *   `verify` and `raised` when it does not. Any other `source` exits 1 naming the file. `--set` marks findings already
+ *   recorded for that gate, pull request and round `fixed` or `dismissed`, by `F<n>` or by `N<n>`: an `N<n>` names
+ *   the recorded finding with that id, or the shared finding whose `next` holds it. A `--merged` write replaces the
+ *   whole entry with the same gate, `pr` and round, and a `--set` write changes only the findings it names. Entries
+ *   list `slice` before `main`, then by `pr` URL, then by round. A raced gate's line ends with its `raised` count
+ *   first and the three source counts last, as in `Slice gate round 1 on acme/shop#31: raised 1, confirmed 1,
+ *   refuted 1, fixed 0, dismissed 0; review 1, review-next 1, both 1`. The record holds no finding body and no code.
  *
  * Waves, panel rounds and outcome entries are lists inside the comment's data trailer, so a retried call replaces its own entry and
  * never duplicates one. The writing forms print the comment's URL, and take `--by "<skill> <step>"`: the trailer's
@@ -40,7 +47,7 @@
 import { readFileSync } from "node:fs";
 import { derive, type EpicState, type Ticket } from "../derive.ts";
 import { fetchSnapshot } from "../fetch-snapshot.ts";
-import type { Severity } from "../findings.ts";
+import { SOURCES, type Severity, type Source } from "../findings.ts";
 import { runGh } from "../gh.ts";
 import { type Data, flagPairs, guarded, parseBy, parseIssue, print, updateMarker, UsageError } from "../markers.ts";
 import { DEFAULT_WAVE_MAX, inFlight, RUNNING } from "../plan-next.ts";
@@ -55,7 +62,7 @@ export const USAGE = `usage: spp wave plan <epic> [--max N] [--running 101,owner
                              --verdict "FIX FIRST"|"HUMAN DECISION"|MERGE [--report URL]
                              [--severity critical=1,important=2,minor=3] [--persona name=count,...] [--dropped D]
        spp wave <epic> outcomes --gate slice|main --pr https://github.com/owner/repo/pull/N --round R
-                             [--merged <file>] [--set F1=fixed,F2=dismissed]
+                             [--merged <file>] [--set F1=fixed,N2=dismissed]
 wave plan prints the ready tickets that can run together (at most --max, default ${DEFAULT_WAVE_MAX}) and the held ones with why;
 a ready ticket that overlaps work in flight (claimed, assigned or with its PR open) is held until that merges;
 --running names the tickets the build started a worker on, until that worker reports back; spp holds each, in any
@@ -65,8 +72,11 @@ pull request of a Multi-repo epic keeps its own rounds (--pr takes the pull requ
 without it a round is keyed among the rounds with no PR; a round shown but never posted has no --report and renders unposted);
 wave outcomes records each finding's outcome at one gate (slice or main) on one pull request in one round: --merged takes the
 --json output of spp findings merge ... --verified and records every verified finding as confirmed or refuted, replacing
-the entry with the same gate, --pr and --round; --set marks findings already recorded fixed or dismissed (at least one
-of --merged and --set is needed, --pr takes the pull request URL, and a --merged file that cannot be used exits 1);
+the entry with the same gate, --pr and --round; a raced gate's --merged file (the --race output, whose findings carry
+a source) records every finding with its source (review, review-next or both), file, line and next, as confirmed,
+refuted, or raised when no verifier answered it; --set marks findings already recorded fixed or dismissed, by F<n> or
+by an N<n> that is a review-next finding's id or in a shared finding's next (at least one of --merged and --set is
+needed, --pr takes the pull request URL, and a --merged file that cannot be used exits 1);
 wave pr records the PR on the last wave whose tickets hold --ticket, in any of its forms (number, owner/repo#N, URL).
 A wave ticket is a number, owner/repo#N or an issue URL, stored and rendered as given.
 add, pr, panel and outcomes take --by "<skill> <step>", which records the write as that skill's (default build), the rest as its step.
@@ -83,7 +93,20 @@ export type GateOutcomes = {
   gate: "slice" | "main";
   pr: string;
   round: number;
-  findings: { id: string; severity: Severity; title: string; outcome: "confirmed" | "refuted" | "fixed" | "dismissed" }[];
+  /**
+   * An entry is a raced gate's when its findings carry `source`; then each also carries `file` and `line`, and a
+   * `both` finding the `N<n>` ids it took in `next`. `raised` means no verifier answered it and nobody has marked it yet.
+   */
+  findings: {
+    id: string;
+    severity: Severity;
+    title: string;
+    outcome: "raised" | "confirmed" | "refuted" | "fixed" | "dismissed";
+    source?: Source;
+    next?: string[];
+    file?: string;
+    line?: number;
+  }[];
 };
 type WaveData = { waves: Wave[]; panel: Round[]; outcomes?: GateOutcomes[] };
 
@@ -115,7 +138,10 @@ function render(data: Data): string {
     ...d.panel.map((p) => `Panel round ${p.round}${p.pr ? ` on ${p.pr.replace(PULL_URL, "$1#$2")}` : ""}: ${p.verdict} (${p.report ?? "unposted"})`),
     ...(d.outcomes ?? []).map((o) => {
       const n = (outcome: string) => o.findings.filter((f) => f.outcome === outcome).length;
-      return `${o.gate === "slice" ? "Slice" : "Main"} gate round ${o.round} on ${o.pr.replace(PULL_URL, "$1#$2")}: confirmed ${n("confirmed")}, refuted ${n("refuted")}, fixed ${n("fixed")}, dismissed ${n("dismissed")}`;
+      const raced = o.findings.some((f) => f.source);
+      const by = (source: Source) => `${source} ${o.findings.filter((f) => f.source === source).length}`;
+      const tally = `${raced ? `raised ${n("raised")}, ` : ""}confirmed ${n("confirmed")}, refuted ${n("refuted")}, fixed ${n("fixed")}, dismissed ${n("dismissed")}`;
+      return `${o.gate === "slice" ? "Slice" : "Main"} gate round ${o.round} on ${o.pr.replace(PULL_URL, "$1#$2")}: ${tally}${raced ? `; ${SOURCES.map(by).join(", ")}` : ""}`;
     }),
   ].join("\n");
 }
@@ -187,7 +213,8 @@ function merger(op: string, f: Record<string, string>, epicRepo: string | null):
   };
 }
 
-// The findings a `--merged` file records: each one carrying `verify`, as confirmed or refuted, in the file's order.
+// The findings a `--merged` file records, in the file's order. A raced gate's file (any finding has `source`) records
+// every finding, `raised` when no verifier answered it; any other file records each one carrying `verify`.
 function recordedFindings(path: string): GateOutcomes["findings"] {
   const bad = (why: string) => new Error(`${path}: ${why}`);
   let json: { findings?: unknown };
@@ -197,11 +224,16 @@ function recordedFindings(path: string): GateOutcomes["findings"] {
     throw bad(e instanceof Error ? e.message : String(e));
   }
   if (!Array.isArray(json?.findings)) throw bad("no findings array");
-  return (json.findings as { id: string; severity: Severity; title: string; verify?: { answer?: unknown } | null }[]).flatMap((f) => {
-    if (f.verify == null) return [];
-    const outcome = ({ CONFIRMED: "confirmed", REFUTED: "refuted" } as Record<string, "confirmed" | "refuted"> | undefined)?.[String(f.verify.answer)];
-    if (!outcome) throw bad(`finding ${f.id} has verify.answer ${JSON.stringify(f.verify.answer)}, not CONFIRMED or REFUTED`);
-    return [{ id: f.id, severity: f.severity, title: f.title, outcome }];
+  type Entry = { id: string; severity: Severity; title: string; verify?: { answer?: unknown } | null; source?: unknown; next?: string[]; file: string; line: number };
+  const findings = json.findings as Entry[];
+  const raced = findings.some((f) => f.source !== undefined);
+  return findings.flatMap((f) => {
+    if (f.verify == null && !raced) return [];
+    const outcome = f.verify == null ? "raised" : ({ CONFIRMED: "confirmed", REFUTED: "refuted" } as Record<string, "confirmed" | "refuted">)[String(f.verify.answer)];
+    if (!outcome) throw bad(`finding ${f.id} has verify.answer ${JSON.stringify(f.verify?.answer)}, not CONFIRMED or REFUTED`);
+    if (!raced) return [{ id: f.id, severity: f.severity, title: f.title, outcome }];
+    if (!SOURCES.includes(f.source as Source)) throw bad(`finding ${f.id} has source ${JSON.stringify(f.source)}, not ${SOURCES.join(", ")}`);
+    return [{ id: f.id, severity: f.severity, title: f.title, outcome, source: f.source as Source, ...(f.next && { next: f.next }), file: f.file, line: f.line }];
   });
 }
 
@@ -213,11 +245,11 @@ function outcomesMerger(f: Record<string, string>): (d: WaveData) => void {
   if (gate !== "slice" && gate !== "main") throw new UsageError("wave outcomes needs --gate slice|main");
   if (!PULL_URL.test(pr)) throw new UsageError("wave outcomes needs --pr https://github.com/owner/repo/pull/N");
   if (!/^[1-9]\d*$/.test(f["--round"] ?? "")) throw new UsageError("wave outcomes needs --round R, a positive integer");
-  if (f["--merged"] === undefined && f["--set"] === undefined) throw new UsageError("wave outcomes needs --merged <file> or --set F1=fixed,...");
+  if (f["--merged"] === undefined && f["--set"] === undefined) throw new UsageError("wave outcomes needs --merged <file> or --set F1=fixed,N2=dismissed,...");
   const round = Number(f["--round"]);
   const sets = (f["--set"] === undefined ? [] : f["--set"].split(",")).map((item) => {
-    const m = /^(F\d+)=(fixed|dismissed)$/.exec(item);
-    if (!m) throw new UsageError(`--set takes F1=fixed or F1=dismissed, not ${JSON.stringify(item)}`);
+    const m = /^([FN]\d+)=(fixed|dismissed)$/.exec(item);
+    if (!m) throw new UsageError(`--set takes F1=fixed, N2=dismissed and the like, not ${JSON.stringify(item)}`);
     return { id: m[1], outcome: m[2] as "fixed" | "dismissed" };
   });
   const recorded = f["--merged"] === undefined ? undefined : recordedFindings(f["--merged"]);
@@ -226,7 +258,8 @@ function outcomesMerger(f: Record<string, string>): (d: WaveData) => void {
     const own = (o: GateOutcomes) => o.gate === gate && o.pr === pr && o.round === round;
     const entry: GateOutcomes = (recorded && { gate, pr, round, findings: recorded }) || list.find(own) || { gate, pr, round, findings: [] };
     for (const s of sets) {
-      const found = entry.findings.find((x) => x.id === s.id);
+      // An N<n> is review-next's own finding, or one folded into the shared finding whose next holds it.
+      const found = entry.findings.find((x) => x.id === s.id) ?? entry.findings.find((x) => x.next?.includes(s.id));
       if (!found) throw new UsageError(`no finding ${s.id} recorded for ${gate} gate round ${round} on ${pr}`);
       found.outcome = s.outcome;
     }
@@ -399,6 +432,7 @@ async function runPlan(args: string[]): Promise<number> {
  * spp wave 197 add --n 1 --tickets 200,201 --workers w1,w2 --started 2026-11-02T09:00:00Z --edges none
  * spp wave 197 panel --pr https://github.com/syn54x/skills-plus-plus/pull/9 --round 1 --verdict MERGE
  * spp wave 197 outcomes --gate slice --pr https://github.com/syn54x/skills-plus-plus/pull/9 --round 1 --merged merged.json
+ * spp wave 197 outcomes --gate slice --pr https://github.com/syn54x/skills-plus-plus/pull/9 --round 1 --set F1=fixed,N2=dismissed
  * ```
  */
 export function run(args: string[]): Promise<number> {

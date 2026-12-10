@@ -445,6 +445,7 @@ describe("wave outcomes errors", () => {
     ["a file that is not JSON", "not json"],
     ["a file with no findings", "{}"],
     ["a verify.answer of MAYBE", JSON.stringify({ findings: [{ id: "F1", severity: "critical", title: "t", verify: { answer: "MAYBE", evidence: "e" } }] })],
+    ["a finding whose source is panel", JSON.stringify({ findings: [{ id: "F1", severity: "minor", title: "t", file: "a.ts", line: 1, source: "panel" }] })],
   ];
   for (const [name, content] of files) {
     test(`--merged with ${name} exits 1, names the file and writes nothing`, async () => {
@@ -458,6 +459,27 @@ describe("wave outcomes errors", () => {
       assert.deepEqual(r.writes, []);
     });
   }
+});
+
+// #548: a raced gate's entry names review-next's own findings N<n>, and a shared finding lists them in `next`.
+describe("wave outcomes --set on a raced gate", () => {
+  const PR = "https://github.com/acme/shop/pull/31";
+  const stored = [
+    { id: "F1", severity: "important", title: "Retry is unbounded", outcome: "confirmed", source: "both", next: ["N1"], file: "src/a.ts", line: 10 },
+    { id: "F2", severity: "minor", title: "Name says nothing", outcome: "raised", source: "review", file: "src/b.ts", line: 3 },
+    { id: "N2", severity: "important", title: "Unescaped input", outcome: "refuted", source: "review-next", file: "src/c.ts", line: 7 },
+  ];
+  const comment = { id: 701, body: `<!-- sdd-wave -->\n(rendered)\n${trailer({ waves: [], panel: [], outcomes: [{ gate: "slice", pr: PR, round: 1, findings: stored }] })}\n` };
+  const set = async (item: string) => {
+    const r = await runCase("wave", scratchCase(["12", "outcomes", "--gate", "slice", "--pr", PR, "--round", "1", "--set", item], [comment]));
+    assert.equal(r.code, 0, r.stderr);
+    return (readTrailer(body((r.writes as Write[])[0]))?.outcomes as { findings: { id: string; outcome: string }[] }[])[0].findings.map((f) => [f.id, f.outcome]);
+  };
+
+  test("--set N1=fixed marks the shared finding whose next holds N1, and --set N2=dismissed marks N2, changing nothing else", async () => {
+    assert.deepEqual(await set("N1=fixed"), [["F1", "fixed"], ["F2", "raised"], ["N2", "refuted"]]);
+    assert.deepEqual(await set("N2=dismissed"), [["F1", "confirmed"], ["F2", "raised"], ["N2", "dismissed"]]);
+  });
 });
 
 describe("wave outcomes order", () => {

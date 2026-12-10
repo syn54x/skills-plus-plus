@@ -229,6 +229,73 @@ export function applyVerifications(result: MergeResult, text: string, where: str
   return { ...result, findings, counts: { ...result.counts, verify: { confirmed, refuted: answers.size - confirmed } } };
 }
 
+/** Which review raised a finding at a raced gate: today's review, `review-next`, or both. */
+export type Source = "review" | "review-next" | "both";
+export const SOURCES = ["review", "review-next", "both"] as const satisfies readonly Source[];
+/**
+ * One finding of the raced list. A today's finding keeps its `F<n>` id; one only `review-next` raised is `N<n>`, `n`
+ * being its `F<n>` in `review-next`'s own list. `next` names the `N<n>` ids folded into a `both` finding.
+ */
+export type RacedFinding = Merged & { source: Source; next?: string[] };
+
+// Checks the findings of `review-next`'s `--json` merge output; throws an Error that names `where`.
+export function parseNextFindings(json: unknown, where: string): Merged[] {
+  const bad = (what: string): never => {
+    throw new Error(`${where}: ${what}`);
+  };
+  const o = json as { findings?: unknown };
+  if (!Array.isArray(o?.findings)) bad("findings must be an array");
+  return (o.findings as Record<string, unknown>[]).map((f, i): Merged => {
+    const at = (what: string) => bad(`findings[${i}].${what}`);
+    if (typeof f?.id !== "string" || !/^F[1-9]\d*$/.test(f.id)) at("id must be F<n>");
+    if (typeof f.file !== "string" || !f.file) at("file must be a non-empty string");
+    if (!Number.isInteger(f.line)) at("line must be an integer");
+    if (typeof f.title !== "string" || !f.title) at("title must be a non-empty string");
+    if (!SEVERITIES.includes(f.severity as Severity)) at(`severity must be one of ${SEVERITIES.join(", ")}`);
+    if (typeof f.body !== "string") at("body must be a string");
+    if (f.law !== undefined && typeof f.law !== "string") at("law must be a string");
+    if (f.personas !== undefined && !(Array.isArray(f.personas) && f.personas.every((p) => typeof p === "string"))) at("personas must be a list of strings");
+    const v = f.verify as { answer?: unknown; evidence?: unknown } | undefined;
+    if (v !== undefined && ((v?.answer !== "CONFIRMED" && v?.answer !== "REFUTED") || typeof v.evidence !== "string")) at("verify must be { answer: CONFIRMED or REFUTED, evidence }");
+    const law = f.law as string | undefined;
+    return {
+      id: f.id as string, file: f.file as string, line: f.line as number, title: f.title as string, severity: f.severity as Severity,
+      personas: (f.personas as string[] | undefined) ?? [], ...(law !== undefined && { law }), body: f.body as string,
+      ...(v && { verify: { answer: v.answer as Verification["answer"], evidence: v.evidence as string } }),
+    };
+  });
+}
+
+/**
+ * Puts today's findings and `review-next`'s in one list. A `review-next` finding on the same file as a today's one,
+ * fewer than WINDOW lines away and under the same tag, folds into the nearest such (then the lower id), which becomes
+ * `both`, names it in `next` and takes its `verify` (a CONFIRMED one first). Today's findings come first, unchanged
+ * apart from those keys; each unshared `review-next` finding follows as `N<n>`.
+ */
+export function raceFindings(today: Merged[], next: Merged[]): { findings: RacedFinding[]; source: Record<Source, number> } {
+  const num = (id: string) => Number(id.slice(1));
+  const took = new Map<Merged, Merged[]>(today.map((t) => [t, []]));
+  const alone: Merged[] = [];
+  for (const n of next) {
+    const near = today
+      .filter((t) => t.file === n.file && Math.abs(t.line - n.line) < WINDOW && tagOf(t.title) === tagOf(n.title))
+      .sort((a, b) => Math.abs(a.line - n.line) - Math.abs(b.line - n.line) || num(a.id) - num(b.id))[0];
+    if (near) took.get(near)!.push(n);
+    else alone.push(n);
+  }
+  const findings: RacedFinding[] = [
+    ...today.map((t): RacedFinding => {
+      const ns = took.get(t)!.sort((a, b) => num(a.id) - num(b.id));
+      if (!ns.length) return { ...t, source: "review" };
+      const verify = (ns.find((n) => n.verify?.answer === "CONFIRMED") ?? ns.find((n) => n.verify))?.verify;
+      return { ...t, source: "both", next: ns.map((n) => `N${num(n.id)}`), ...(verify && { verify }) };
+    }),
+    ...alone.map((n): RacedFinding => ({ ...n, id: `N${num(n.id)}`, source: "review-next" })),
+  ];
+  const source = Object.fromEntries(SOURCES.map((s) => [s, findings.filter((f) => f.source === s).length])) as Record<Source, number>;
+  return { findings, source };
+}
+
 // A path git quoted (non-ASCII or special characters, core.quotePath): drop the quotes and decode \ooo bytes and \" \\ \t \n.
 function unquote(path: string): string {
   if (!/^".*"$/.test(path)) return path;
