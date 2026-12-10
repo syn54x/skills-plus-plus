@@ -43,7 +43,13 @@ A raced gate is a **Review race**: today's review and `review-next` both read th
 
 ## What the author gets
 
-A finding in `merged.json` is **sendable** when it is Critical or Important and either its `source` is `review` or `both`, or its `source` is `review-next` and its `verify.answer` is not `REFUTED`. A refuted `review-next` finding is recorded and never sent. Each sendable finding is one line, opening with its id and its source, then its severity, `file:line`, title and body:
+A finding in `merged.json` is **sendable** by its `source`:
+
+- `review`: when it is Critical or Important.
+- `review-next`: when it is Critical or Important and its verifier's answer is not `REFUTED`. A refuted one is recorded and never sent.
+- `both`: when either side makes it Critical or Important. A `both` finding carries today's severity and words and, beside them, the review-next side's own severity, words and verifier answer. It is sendable when today's severity is Critical or Important, or when the review-next side's severity is Critical or Important and its answer is not `REFUTED`.
+
+Each sendable finding is one line, opening with its id and its source, then the severity, `file:line`, title and body of the side that made it sendable (today's, when both sides do):
 
 ```text
 F1 [review] · Important · src/import.ts:40 · <title> · <body>
@@ -62,7 +68,11 @@ Today's review can fail on a Critical or Important finding that `merged.json` do
 After a fix round the new head is gated again, raced when its action says so, and step 6 of that round marks what the fix settled. Only findings that were sent to a worker are marked; `dismissed` stays a person's call.
 
 - **An `F<n>`** (`review` or `both`) is `fixed` when today's re-review answers `ADDRESSED` for it: the `ADDRESSED` line at its `file:line` in `review`'s scoped re-review, or the panel recheck's `ADDRESSED` for that id. Where today's side read the pull request whole again and gives no such answer (the single `review` at the Main gate), it is `fixed` by the `N<n>` rule below, read against today's new findings.
-- **An `N<n>`** (`review-next` only) is `fixed` when both hold. First, the fix changed it: the **fix diff**, `git diff <round R-1's head> <round R's head>`, changes a line of its file within five lines of its line. Second, round `R`'s fresh `review-next` run no longer raises it: its findings hold none in the same file within five lines of the old finding's line, and none in that file with the same title, case and punctuation ignored. Every return-mode run is a whole first review, so silence alone says only that one run missed it; a finding the fix diff never touched is not `fixed`, however quiet the new round.
-- **A finding the new round still raises**, or one the fix diff left alone, keeps its outcome and, if raised again, comes back as a finding of round `R`. In a round where `review-next` did not run, no `N<n>` is marked.
+- **An `N<n>`** (`review-next` only) is `fixed` only when both of these hold:
+  1. **The fix changed lines at its place.** Run `git diff --unified=0 <round R-1's head> <round R's head> -- <its file>`. Each hunk header `@@ -a,b +c,d @@` says the fix changed the old file's lines `a` to `a+b-1`, or, when `b` is 0, added lines just after line `a`. The finding's place is its line, five lines either side. The fix changed it when any hunk's old lines (or, for an added-only hunk, line `a`) fall in that window. No hunk in its file, or none in the window, means the fix did not change it.
+  2. **Round `R`'s `review-next` no longer raises it.** Its findings hold none in the same file within five lines of the old finding's line, and none in that file with the same title, case and punctuation ignored.
+
+  When either fails, the finding's outcome stays as it was recorded. Every return-mode run is a whole first review, so a quiet new round alone says only that one run missed it.
+- **A finding the new round still raises** keeps its outcome and comes back as a finding of round `R`. In a round where `review-next` did not run, no `N<n>` is marked.
 
 Round `R-1`'s findings are in its `merged.json`, or, in a session that did not run that round, in its entry on the wave comment. Round `R-1`'s head is the one its step 1 read. A session that did not run that round and cannot tell its head marks no `N<n>`, and no `F<n>` by the `N<n>` rule.
