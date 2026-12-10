@@ -47,11 +47,15 @@ Done when every issue in the action has a worker and the Wave is recorded.
 
 Read the worker's report first (step 3 of `SKILL.md`). Then call the Skill tool with "review" for the pull request. It starts the fresh reviewer, runs the issue's Verify block, and records the spec and quality verdicts on the pull request. Run `spp next` again; the verdicts decide the next action.
 
+A `gate` action with `raced: true` is run by [`RACE.md`](RACE.md); any other is unchanged.
+
 Take the issue number from the action's `tickets` entry, or for a fix from the body's `Refs #N` line; a slice's body also has a `Closes #N` line. GitHub does not link a closing keyword on a pull request into a branch that is not the default, so its own link is empty.
 
 ## Fix round
 
 The action names the issue and its pull request. When this session started the worker that opened it, resume that worker (step 2 of `SKILL.md`) with the Critical and Important findings, verbatim, and the instruction to plan and make the fix as its fix round says, push and re-run Verify; it holds the context. Put the issue back on the running list until it reports. Then gate the new head. One round per pull request. A second failed head, or CI red after the fix, comes back as `hand-back`.
+
+A fix round after a raced gate is run by [`RACE.md`](RACE.md), which says what the message holds; any other is unchanged.
 
 **A dead worker.** A worker this session did not start, and so cannot resume, is gone: a worker dies with the session that started it, so on a resumed build the `t-<N>` that opened the pull request no longer answers. Never message it, and start no worker in its place. End your turn with a waiting line, the findings after it: "#<epic> waits on you: <pull request> on #<N> needs a fix round, and the worker that opened it died with an earlier session. Hand #<N> back, or take the pull request over yourself?" Each answer leaves a mark `spp next` reads, so the same action does not come back:
 
@@ -96,7 +100,7 @@ A `NEEDS_CONTEXT` of that kind arrives as a handed-back issue. The decision belo
 
 `main-gate` without a pull request: open one from the integration branch into the base. Call the Skill tool with "pr" for the body, and make its first line `Closes #<epic>` when the Epic is in the same repo (`Epic: owner/repo#N` otherwise, since a closing keyword would close an Epic in another repo early). Run `spp next` again: with the pull request open, the action says whether the panel runs.
 
-`main-gate` with a pull request names the gate:
+`main-gate` with a pull request names the gate. One with `raced: true` is run by [`RACE.md`](RACE.md), its rounds and fix rounds included; any other is unchanged:
 
 - **The panel runs** (four or more Sub-issues, any size L, or 1,000 changed lines, as the reason says). `/review-panel` is user-invoked, so the Skill tool cannot start it: you walk its steps yourself. Read `review-panel`'s `SKILL.md` (`CLAUDE-CODE.md` says where it sits) and do what its steps say, in this order:
   1. **Number.** Resolve the action's pull request to its number, `PR`, as its step 1 does. Every later step, and the fan-out, take the number, never the URL. You already know the Epic, so skip its `spp kind` check.
