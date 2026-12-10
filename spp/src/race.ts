@@ -20,8 +20,8 @@ export const RACE_LABEL = "review-race";
 /** Which review raised a finding at a raced gate: today's `review`, `review-next`, or `both`. */
 export type RaceSource = "review" | "review-next" | "both";
 
-/** What became of a finding: the outcome the wave comment holds for it, else the one its note gave. */
-export type RaceOutcome = "raised" | "confirmed" | "refuted" | "fixed" | "dismissed";
+// What became of a finding: the outcome the wave comment holds for it, else the one its note gave.
+type RaceOutcome = RaceRecord["findings"][number]["outcome"];
 
 /** The two reviews a raced gate runs. */
 export const REVIEWS = ["review", "review-next"] as const;
@@ -48,7 +48,7 @@ export type RaceRecord = {
   /** Each review's verdict per round and its summed cost. */
   reviews: Record<"review" | "review-next", { verdicts: string[]; tokens: number | null; minutes: number | null }>;
   /** Every finding of every noted round. */
-  findings: { source: RaceSource; severity: Severity; outcome: RaceOutcome; round: number; head?: string; path?: string; line?: number; words?: string }[];
+  findings: { source: RaceSource; severity: Severity; outcome: "raised" | "confirmed" | "refuted" | "fixed" | "dismissed"; round: number; head?: string; path?: string; line?: number; words?: string }[];
   /** The pull request's `owner/repo`, under Full Detail. */
   repo?: string;
   /** The pull request's number, under Full Detail. */
