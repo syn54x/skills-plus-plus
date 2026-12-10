@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { Case, Finding } from "../gold-set.ts";
 import {
+  claudeArgs,
   main,
   matchDistance,
   parseReply,
@@ -170,7 +171,7 @@ function bench(opts: {
   const report = join(dir, "report.md");
   writeFileSync(cases, JSON.stringify({ repo: "syn54x/ferro-orm", cases: opts.cases }));
   const calls: string[] = [];
-  const runs: { url: string; env: Record<string, string>; prompt: string }[] = [];
+  const runs: { url: string; env: Record<string, string>; prompt: string; model: string }[] = [];
   const out: string[] = [];
   const err: string[] = [];
   let created = 0;
@@ -195,7 +196,7 @@ function bench(opts: {
       return "";
     },
     runner: ((input) => {
-      runs.push({ url: input.url, env: input.env, prompt: input.prompt });
+      runs.push({ url: input.url, env: input.env, prompt: input.prompt, model: input.model });
       return (opts.run ?? (() => ({ reply: single("", "", ""), tokens: 100, minutes: 1.25, model: "m-1" })))(input.url, runs.length);
     }) as Runner,
     now: () => new Date("2026-12-20T00:00:00Z"),
@@ -350,10 +351,28 @@ test("a second arm keeps the first arm's section and rewrites the pass bar", () 
 
 test("usage errors exit 2 with the usage line", () => {
   const usage =
-    "usage: node scripts/gold-set-score.ts --arm panel|single|single-tier [--tier <model>] --ferro <path> [--cases <file>] [--report <file>]\n";
+    "usage: node scripts/gold-set-score.ts --arm panel|single|single-tier [--tier <model>] [--model <model>] --ferro <path> [--cases <file>] [--report <file>]\n";
   for (const args of [[], ["--arm", "single-tier", "--ferro", "."], ["--arm", "nope", "--ferro", "."], ["--arm", "single"]]) {
     const r = spawnSync("node", [script, ...args], { encoding: "utf8" });
     assert.equal(r.status, 2, args.join(" "));
     assert.equal(r.stderr, usage);
   }
+});
+
+test("a review run pins its model and allows the commands a review needs", () => {
+  const args = claudeArgs("Review pull request x.", "sonnet", "/plugin");
+  assert.equal(args[args.indexOf("--model") + 1], "sonnet");
+  assert.equal(args[args.indexOf("--add-dir") + 1], "/plugin");
+  assert.equal(args[args.indexOf("--plugin-dir") + 1], "/plugin");
+  const allowed = args.slice(args.indexOf("--allowedTools") + 1);
+  for (const c of ["gh", "git", "spp", "uv"]) assert.ok(allowed.includes(`Bash(${c} *)`), c);
+});
+
+test("every arm runs on the pinned model, sonnet unless --model names another", () => {
+  const plain = bench({ cases: [kase(1, [])] });
+  main(plain.argv("single"), plain.deps);
+  assert.equal(plain.runs[0].model, "sonnet");
+  const named = bench({ cases: [kase(1, [])] });
+  main(named.argv("panel", ["--model", "haiku"]), named.deps);
+  assert.equal(named.runs[0].model, "haiku");
 });
