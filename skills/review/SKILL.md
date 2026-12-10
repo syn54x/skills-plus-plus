@@ -11,13 +11,13 @@ metadata:
       url: "https://github.com/obra/superpowers/tree/main/skills/subagent-driven-development"
 ---
 
-A reviewer that never wrote the code reads one pull request and returns two verdicts. **Spec** asks whether the change does what its linked issue (and that issue's Epic, when it has one) asked for. **Quality** asks whether the repo should keep it: is it correct, are its modules deep, does it keep the repo's Laws. Either can fail while the other passes. The reviewer edits nothing and never approves or blocks on GitHub; whoever called it decides what happens next.
+A reviewer that never wrote the code reads one pull request and returns two verdicts. **Spec** asks whether the change does what its linked issue (and that issue's Epic, when it has one) asked for. **Quality** asks whether the repo should keep it: is it correct, are its modules deep, does it keep the repo's Laws. Either can fail while the other passes. The reviewer edits nothing and never approves or blocks on GitHub: it records verdicts, and whoever called it decides what happens next.
 
 Input: a pull request number or URL. Use the URL when the pull request lives in another repo than the one you stand in.
 
 ## 1. Be the fresh reviewer
 
-The reviewer carries none of the author's conversation. If this session wrote the change or holds the worker's context, start a fresh read-only reviewer with this skill and send it the pull request and nothing else: no criteria or things to check, no account of the fix or of earlier rounds, no setup notes. It finds each itself (earlier rounds through step 2 and `REREVIEW.md`); a concern of yours goes to the person or into the ticket. When it replies with a Verify pass request, run the pass as [`VERIFY.md`](VERIFY.md) step 2 says. Return what it finally returns, and stop. On Claude Code, [`CLAUDE-CODE.md`](CLAUDE-CODE.md) names the agent and the exact request. With no way to start one, review here and open the comment with `Not a fresh review: <why>`.
+The reviewer carries none of the author's conversation. If this session wrote the change or holds the worker's context, start a fresh read-only reviewer with this skill and send it the pull request and nothing else: no criteria or things to check, no account of the fix or of earlier rounds, no setup notes. It finds each itself (earlier rounds through step 2 and `REREVIEW.md`); a concern of yours goes to the person or into the ticket. Return what it returns, and stop. On Claude Code, [`CLAUDE-CODE.md`](CLAUDE-CODE.md) names the agent and the exact request. With no way to start one, review here and open the comment with `Not a fresh review: <why>`.
 
 Done when you are a reviewer that has seen no line of the author's reasoning.
 
@@ -29,7 +29,7 @@ gh pr view "$PR" --json headRefOid,baseRefName,body,files,reviews
 gh pr diff "$PR"
 ```
 
-`HEAD` is `headRefOid` as read now; every check below runs on it and every verdict names it. `BASE` is `baseRefName`. Take the linked issue `N` from a `Closes #N` (or `Fixes`, `Resolves`) line in the body, never from GitHub's closing references, which stay empty on a pull request into a non-default branch. Then sort the run with [`SORT.md`](SORT.md): its table maps the linked issue and what `spp kind N --json` prints to the run.
+`HEAD` is `headRefOid` as read now; every check below runs on it and every verdict names it. `BASE` is `baseRefName`. Take the linked issue `N` from a `Closes #N` (or `Fixes`, `Resolves`) line in the body, never from GitHub's closing references, which stay empty on a pull request into a non-default branch. Then sort the run with [`SORT.md`](SORT.md): its table maps the linked issue and what `spp kind N --json` prints to the run (a hardened issue that lost its pin, a fix, quality only, an Epic, a slice or a One-off).
 
 For a slice or a fix (`sub-issue` or `one-off`), read the linked issue (`gh issue view N --json body,parent`). A Sub-issue has a parent Epic: read its Implementation Decisions and Out of Scope too, and its plan comment's `**Narrowed:**` and `**Deviated:**` lines. A One-off has no Epic, so its own body is the whole spec. Check `HEAD` out detached in a throwaway worktree; that checkout and an unpushed trial merge are the only things you change.
 
@@ -59,11 +59,39 @@ A stated reason ("kept it small on purpose") explains a choice and never lowers 
 
 ## 5. Spec verdict
 
-Slices and fixes only. Read [`VERDICTS.md`](VERDICTS.md) for this step, and write each finding in the line shape it gives.
+Slices and fixes only. Judge against the linked issue and its Epic when it has one, setting aside how good the code is. Each gap is **Missing** (asked for and absent, or claimed and not done), **Extra** (built without being asked) or **Misunderstood** (the right thing, built the wrong way).
+
+- Each acceptance criterion holds, backed by a test that goes red if the change is reverted. A criterion carrying harden's already-covered mark is held by its named test instead. If it also says `break not run`, make the break yourself (call the Skill tool with "tdd" for how), undo it, and pass the criterion only when that named test turned red; any other outcome reports it unproven. A criterion that a test no longer exists is proven by Verify.
+- Each Test scenario line maps to a test of its own.
+- Each Assumption in the linked issue's `## Assumptions` whose `Evidence:` names `read` or `decided` holds on `HEAD`: for `read`, start at the place cited; for `decided`, the code must do what the quoted words decided. A false one is an Important finding tagged `[ticket#Assumptions]`, naming it and quoting its `If false:` line as what it breaks, whether the diff or the base made it false. A `proven` one is left to its test in Verify. No section, or `Assumptions: none, because <reason>`, gets no check and no finding.
+- Nothing outside Files owned changed unless the body declares it with a reason that holds.
+- Each Produces line ships under exactly its stated name and signature, and each Consumes line is imported under the name its producer published. A mismatch with no `Interfaces changed:` line is Important. A declared deviation is judged against its new signature and may only touch code inside this repo; when it changes a contract between repos, or a signature the Epic itself fixes, it is Critical.
+- The Epic's Out of Scope is untouched. A `**Narrowed:**` line is approved scope; anything else the Epic promised that this slice owes and lacks is Missing.
+- Verify passed on `HEAD`. Green on `HEAD` but red after the trial merge, or a conflict, is Critical: the slice breaks a sibling, so name the base commits it collides with.
+
+What the diff cannot show (behaviour in unchanged code, a contract another Sub-issue holds) goes on a `Cannot verify:` line instead of widening the search.
 
 ## 6. Quality verdict
 
-Read [`VERDICTS.md`](VERDICTS.md) for this step. Once it is done, run the **Verify pass** with [`VERIFY.md`](VERIFY.md).
+- **Correctness.** Logic errors, unhandled failure paths, races, data loss, security holes, on the lines the diff adds. Step outside the diff only to chase one specific risk (a contract that changed, state two paths share), and say what you read.
+- **Tests.** They assert behaviour through the interface, they would fail without the change, and none is skipped or snapshot-only.
+- **Depth.** Call the Skill tool with "codebase-design" and apply its `DEPTH-CHECK.md` to each module the pull request creates and each whose interface it reshapes, reporting each fired question at the gate severity it gives.
+- **Laws.** The documents on the Routing block's Laws line. A repo without that line is judged by its `GLOSSARY.md`, `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md` and ADR folder, whichever exist. Where nothing is written down, a smell (a name that hides its job, duplicated logic, generality nobody asked for) is a Minor finding at most.
+- **Scope.** A declared Interface deviation must have been needed; an unneeded one is Important and its fix is the signature the issue states.
+
+Done when every module in scope has had the four Depth check questions and every Law on the line has been held against the diff.
+
+## Findings
+
+Each finding is one line, in the shape the retro parses:
+
+```text
+- <Critical|Important|Minor> · [<source>#<id>] · <file:line> · <what is wrong> · <what it breaks> · <the fix, when it is not obvious>
+```
+
+- **Severity.** Critical: wrong behaviour, a missed requirement, data loss, a broken sibling. Important: the change cannot be trusted until fixed. Minor: polish. A verdict fails as soon as one Critical or Important finding sits under it. Something the linked issue itself demands is still a finding, marked *ticket-mandated*, for a person to settle.
+- **Confidence.** Report only what you can pin to a line and a concrete failure and are at least 80% sure of. Drop old problems the change did not touch (Depth check question 3 aside), lint and type-checker territory, taste, and lines carrying a deliberate suppression.
+- **Law tag.** The bracket names the Law the finding enforces. `source` is a document as the Laws line writes it (`[CLAUDE.md#Prose]`), `ADR-<nnnn>`, `epic` with the decision's name, `ticket` with the section (`[ticket#Interfaces]`), `cited` with the cited document's heading, `skill` with this skill's rule (`[skill#Ticket section]`), or `none` when no written rule covers it. `[none]` is a judgement that no Law applies; it is never a missing tag.
 
 ## 7. Record and post
 
@@ -80,10 +108,9 @@ Cannot verify: <items | none>
 Verify: `<sha7>` passed | failed (`<command>`)
 Trial merge: skipped, base unchanged | `<sha7>` into `<base>` passed | failed (`<command>`) | conflicts in `<files>`
 Checks: <reading from spp checks>
-Verify pass: confirmed <n>, refuted <n> | none | not run, <why>
 ```
 
-In a quality-only run, the Spec section is left out. Every finding line, in whatever run wrote it, follows the Findings rules in [`VERDICTS.md`](VERDICTS.md). Before posting, `grep -nE '^- (Critical|Important|Minor) · ([^[]|$)' "$FILE"` must print nothing: every hit is a finding with no Law tag.
+In a quality-only run, the Spec section is left out. Before posting, `grep -nE '^- (Critical|Important|Minor) · ([^[]|$)' "$FILE"` must print nothing: every hit is a finding with no Law tag.
 
 For a slice, record the verdicts first:
 
@@ -91,7 +118,7 @@ For a slice, record the verdicts first:
 spp verdict "$PR" --ticket "$N" --head "$HEAD" --spec <pass|fail> --quality <pass|fail>
 ```
 
-It writes the `<!-- spp-verdict -->` Marker only while the pull request is still at `HEAD`. Exit 3 means a new commit landed during the review: discard the draft and start again at step 2 on the new head. Then post the comment with `gh pr review "$PR" --comment --body-file "$FILE"`, never `--approve` or `--request-changes`. Then record the outcomes as `VERIFY.md` step 5 says.
+It writes the pull request's `<!-- spp-verdict -->` Marker comment, and only while the pull request is still at `HEAD`. Exit 3 means a new commit landed during the review: discard the draft and start again at step 2 on the new head. Then post the comment with `gh pr review "$PR" --comment --body-file "$FILE"`, never `--approve` or `--request-changes`.
 
 Done when the marker names `HEAD` (for a slice) and the review comment is on the pull request.
 
