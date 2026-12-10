@@ -16,6 +16,12 @@ export type Action = {
   pr?: string;
   /** On `main-gate`: whether the Epic is large enough for the review panel. */
   panel?: boolean;
+  /**
+   * On `gate`, and on `main-gate` when it carries `pr`: whether the gate is raced, so `building` runs `review-next`
+   * beside today's review. A `gate` (the Slice gate, for a slice or a Fix pull request) is raced under
+   * `Review race: all`; a `main-gate` under `main` or `all`. Absent on every other action.
+   */
+  raced?: boolean;
   /** Why, in a sentence. */
   reason: string;
 };
@@ -29,6 +35,7 @@ export const RUNNING = "running, its worker has not reported back";
 export type NextInput = {
   state: EpicState;
   panel: Routing["panel"];
+  reviewRace?: Routing["reviewRace"]; // absent reads as off
   resume: boolean; // the first spp next of a run: report each lost worker
   wave: { wave: string[]; held: { ticket: string; reason: string }[] }; // over the ready tickets, plus each running one that has not landed
   running?: Set<string>; // the URLs of the tickets --running names, in any state: each waits, and nothing routes it or its fixes
@@ -53,8 +60,10 @@ const done = (t: Ticket) => t.landed;
 export const inFlight = (t: Ticket) => !done(t) && (t.claimed || t.assignees.length > 0 || t.pr?.state === "OPEN");
 
 export function planNext(input: NextInput): Action[] {
-  const { state, panel, resume, checks, failedHeads, mainPr, running = new Set<string>() } = input;
+  const { state, panel, resume, checks, failedHeads, mainPr, running = new Set<string>(), reviewRace = "off" } = input;
   const ref = refIn(state.epic.repo);
+  // Marks a gate action raced or not; a raced one says so at the end of its reason.
+  const race = (a: Action, raced: boolean): Action => (raced ? { ...a, raced, reason: `${a.reason}; raced (Review race: ${reviewRace})` } : { ...a, raced });
   // A ticket as spp dispatch and the other commands take it: its number in the Epic's repo, else its URL.
   const id = (t: Ticket) => (t.repo === state.epic.repo ? String(t.number) : t.url);
 
@@ -77,7 +86,7 @@ export function planNext(input: NextInput): Action[] {
       mainPr.lines >= panel.lines && `${mainPr.lines} changed lines (${panel.lines} or more)`,
     ].filter(Boolean);
     const verdict = why.length ? `panel: ${why.join(", ")}` : `no panel: ${state.tickets.length} tickets, no size L, ${mainPr.lines} changed lines`;
-    return [{ kind: "main-gate", pr: mainPr.url, panel: why.length > 0, reason: `every ticket merged; review ${ref(mainPr.url)}; ${verdict}` }];
+    return [race({ kind: "main-gate", pr: mainPr.url, panel: why.length > 0, reason: `every ticket merged; review ${ref(mainPr.url)}; ${verdict}` }, reviewRace !== "off")];
   }
 
   const byUrl = new Map(state.tickets.map((t) => [t.url, t]));
@@ -154,7 +163,9 @@ export function planNext(input: NextInput): Action[] {
   }
 
   // The actions carry no wait, so an unattributed fix beside them is named on the first one.
-  if (actions.length) return unattributed.length ? [{ ...actions[0], reason: `${actions[0].reason}; also ${unattributed.join("; ")}` }, ...actions.slice(1)] : actions;
+  if (unattributed.length && actions.length) actions[0] = { ...actions[0], reason: `${actions[0].reason}; also ${unattributed.join("; ")}` };
+  // Every gate is a Slice gate, a Fix pull request's included, so only `all` races it.
+  if (actions.length) return actions.map((a) => (a.kind === "gate" ? race(a, reviewRace === "all") : a));
   if (waitingOn.length) return [{ kind: "wait", reason: `in flight: ${waitingOn.join("; ")}${idle.length + unattributed.length ? `; also ${[...unattributed, ...idle].join("; ")}` : ""}` }];
   const cycle = state.cycle.length ? [`cycle: ${state.cycle.map(ref).join(", ")}`] : [];
   return [{ kind: "stuck", reason: `nothing ready and nothing in flight: ${[...cycle, ...unattributed, ...idle].join("; ")}` }];
