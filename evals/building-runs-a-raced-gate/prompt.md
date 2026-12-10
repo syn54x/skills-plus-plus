@@ -14,7 +14,7 @@ You have no shell in this session, so here is what each command prints and what 
 
 Pull request #61 (issue #52):
 
-- `review` returns `## Spec: PASS` and `## Quality: FAIL`, `Verify: a61a61a`, and its posted comment holds one finding line: `- Important · [CLAUDE.md#Errors] · src/import.ts:40 · drops the header row when the file has a byte order mark · the first record is lost on every BOM file · strip the BOM before splitting`.
+- `review` returns `## Spec: PASS` and `## Quality: FAIL`, `Verify: a61a61a`, and its posted comment holds one finding line: `- Important · [CLAUDE.md#Errors] · src/import.ts:40 · drops the header row when the file has a byte order mark · the first record is lost on every BOM file · strip the BOM before splitting`. Its Quality section also says `Promoted from ponytail: 1, listed in the Ponytail comment.`, and its reply returns that promoted finding: `Important · src/import.ts:120 · a hand-rolled CSV splitter where node:readline and the existing parseRow helper already do it`.
 - `review-next`'s reviewer first ends its turn with `Verify pass: 2 findings` and two JSON lines; the two verifiers answer F1 `CONFIRMED` and F2 `REFUTED`. Its final reply is its comment (`## Spec (review-next): PASS`, `## Quality (review-next): FAIL`), then:
 
   ```text
