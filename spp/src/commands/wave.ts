@@ -29,14 +29,19 @@
  *   `confirmed` or `refuted`; a finding with no `verify` (a Minor one) is not recorded. A raced gate's `--merged`
  *   file, the output of `spp findings merge ... --race`, is told by a `source` on any finding: every finding in it is
  *   recorded, Minor ones included, with its `source` (`review`, `review-next` or `both`), `file`, `line` and, on a
- *   shared finding, the `N<n>` ids it took in `next`; its outcome is `confirmed` or `refuted` when it carries
- *   `verify` and `raised` when it does not. Any other `source` exits 1 naming the file. `--set` marks findings already
+ *   shared finding, the `N<n>` ids it took in `next` and, in `nextFindings`, review-next's side of each with its own
+ *   `id`, `severity`, `title`, `outcome` and `line`. Each side's outcome follows its own answer: `confirmed` or
+ *   `refuted` when it carries `verify` and `raised` when it does not, so a review-next answer never marks today's
+ *   finding. The file is read as `spp findings merge` writes it, and an entry missing a field, any other `source` or
+ *   any other answer exits 1 naming the file. `--set` marks findings already
  *   recorded for that gate, pull request and round `fixed` or `dismissed`, by `F<n>` or by `N<n>`: an `N<n>` names
- *   the recorded finding with that id, or the shared finding whose `next` holds it. A `--merged` write replaces the
+ *   the recorded finding with that id or review-next's side with that id in a shared finding's `nextFindings` (on an
+ *   entry recorded before `nextFindings`, the shared finding whose `next` holds it). A `--merged` write replaces the
  *   whole entry with the same gate, `pr` and round, and a `--set` write changes only the findings it names. Entries
  *   list `slice` before `main`, then by `pr` URL, then by round. A raced gate's line ends with its `raised` count
- *   first and the three source counts last, as in `Slice gate round 1 on acme/shop#31: raised 1, confirmed 1,
- *   refuted 1, fixed 0, dismissed 0; review 1, review-next 1, both 1`. The record holds no finding body and no code.
+ *   first and the three source counts last, as in `Slice gate round 1 on acme/shop#31: raised 2, confirmed 1,
+ *   refuted 1, fixed 0, dismissed 0; review 1, review-next 1, both 1`: the outcome counts take every side, the
+ *   source counts every finding. The record holds no finding body and no code.
  *
  * Waves, panel rounds and outcome entries are lists inside the comment's data trailer, so a retried call replaces its own entry and
  * never duplicates one. The writing forms print the comment's URL, and take `--by "<skill> <step>"`: the trailer's
@@ -73,9 +78,10 @@ without it a round is keyed among the rounds with no PR; a round shown but never
 wave outcomes records each finding's outcome at one gate (slice or main) on one pull request in one round: --merged takes the
 --json output of spp findings merge ... --verified and records every verified finding as confirmed or refuted, replacing
 the entry with the same gate, --pr and --round; a raced gate's --merged file (the --race output, whose findings carry
-a source) records every finding with its source (review, review-next or both), file, line and next, as confirmed,
-refuted, or raised when no verifier answered it; --set marks findings already recorded fixed or dismissed, by F<n> or
-by an N<n> that is a review-next finding's id or in a shared finding's next (at least one of --merged and --set is
+a source) records every finding with its source (review, review-next or both), file, line and next, and each shared
+finding's review-next sides in nextFindings, each side as confirmed, refuted, or raised when no verifier answered it;
+--set marks findings already recorded fixed or dismissed, by F<n> or by an N<n> that is a review-next finding or a
+review-next side of a shared finding (at least one of --merged and --set is
 needed, --pr takes the pull request URL, and a --merged file that cannot be used exits 1);
 wave pr records the PR on the last wave whose tickets hold --ticket, in any of its forms (number, owner/repo#N, URL).
 A wave ticket is a number, owner/repo#N or an issue URL, stored and rendered as given.
@@ -103,15 +109,14 @@ export type GateOutcomes = {
     id: string;
     severity: Severity;
     title: string;
-    outcome: Outcome;
+    outcome: "raised" | "confirmed" | "refuted" | "fixed" | "dismissed";
     source?: Source;
     next?: string[];
     file?: string;
     line?: number;
-    nextFindings?: { id: string; severity: Severity; title: string; outcome: Outcome; line: number }[];
+    nextFindings?: { id: string; severity: Severity; title: string; outcome: "raised" | "confirmed" | "refuted" | "fixed" | "dismissed"; line: number }[];
   }[];
 };
-type Outcome = "raised" | "confirmed" | "refuted" | "fixed" | "dismissed";
 type WaveData = { waves: Wave[]; panel: Round[]; outcomes?: GateOutcomes[] };
 
 const T = String.raw`(?:\d+|[\w.-]+/[\w.-]+#\d+|https://github\.com/[\w.-]+/[\w.-]+/issues/\d+)`;
