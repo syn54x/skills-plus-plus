@@ -89,10 +89,9 @@ For `note`: `noted <pull request URL> round <R>` and exit 0, with no `gh` call. 
   `fixed <n>, false alarms <n>, cost <n> tokens, <m> minutes`, the first ending ` (trusted authors)` and the second `
   (everyone)`, then one line saying what the columns hold. A finding counts as fixed when its outcome is `fixed` and
   as a false alarm when it is `refuted` or `dismissed`, for the review that raised it; `raised` and `confirmed`
-  count as neither. A shared finding (`both`) counts its own outcome, today's side, for `review`, and the outcome of
-  each of its `nextFindings` for `review-next`, so a refuted review-next side is never `review`'s false alarm; one
-  filed before records kept the sides has no `nextFindings` and counts its outcome for both. A record whose
-  `nextFindings` is not a list of objects with a known severity and outcome is unreadable. `review` has no verifier,
+  count as neither. Each finding is one review's: a `both` finding is today's, counted for `review`, and each
+  `review-next` finding sharing its place is its own entry, counted for `review-next`, so a refuted review-next
+  finding is never `review`'s false alarm. `review` has no verifier,
   so its false alarms are the ones a person dismissed, while `review-next`'s also hold those its verifier refuted.
   Cost sums what the gate's records recorded, a `null` left out and
   counted as ` (<n> not recorded)` after the unit. No rate, ratio or verdict is printed and the exit code never
@@ -201,6 +200,6 @@ none did. The optional keys are present only under Full Detail.
 | <a id="property-mode"></a> `mode` | `"Anonymous"` \| `"Full Detail"` | The Self-improvement mode the record was built under: the lower of the checkout's and the pull request's repo's. |
 | <a id="property-auto"></a> `auto` | `boolean` | Whether it was filed unattended, under Submission mode Auto. |
 | <a id="property-reviews"></a> `reviews` | `Record`\<`"review"` \| `"review-next"`, \{ `verdicts`: `string`[]; `tokens`: `number` \| `null`; `minutes`: `number` \| `null`; \}\> | Each review's verdict per round and its summed cost. |
-| <a id="property-findings"></a> `findings` | `object`[] | Every finding of every noted round. |
+| <a id="property-findings"></a> `findings` | `object`[] | Every finding of every noted round, one entry per finding as its review raised it. Where review-next's finding shares a place with today's, today's is `both` and review-next's is its own `review-next` entry, each with its own severity and outcome. |
 | <a id="property-repo"></a> `repo?` | `string` | The pull request's `owner/repo`, under Full Detail. |
 | <a id="property-pr"></a> `pr?` | `number` | The pull request's number, under Full Detail. |

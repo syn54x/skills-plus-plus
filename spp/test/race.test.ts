@@ -78,7 +78,7 @@ async function race(c: Checkout, args: string[], gh: Record<string, unknown> = {
   }
 }
 
-type Finding = { id: string; source: string; severity?: string; file?: string; line?: number; title?: string; body?: string; verify?: { answer: string; evidence: string }; next?: string[]; nextFindings?: unknown[] };
+type Finding = { id: string; source: string; severity?: string; file?: string; line?: number; title?: string; body?: string; verify?: { answer: string; evidence: string }; next?: string[]; shares?: string };
 const finding = (f: Finding) => ({ severity: "important", file: "src/cart.ts", line: 10, title: "Total ignores the coupon", body: "The total skips the coupon.", personas: ["review"], ...f });
 
 // Writes a --merged file holding `findings` (or `raw` text) into the checkout and returns its name.
@@ -213,7 +213,7 @@ async function threeNotes(c: Checkout): Promise<void> {
   ]);
   assert.equal((await race(c, noteArgs({ "--review-tokens": "310000", "--review-minutes": "4.5", "--next-tokens": "200000" }))).code, 0);
   merged(c, [
-    { id: "F1", source: "both", verify: { answer: "REFUTED", evidence: "e" } },
+    { id: "N1", source: "review-next", verify: { answer: "REFUTED", evidence: "e" } },
     { id: "F2", source: "review" },
   ]);
   assert.equal((await race(c, noteArgs({ "--round": "2", "--head": HEAD2, "--review-tokens": "100000", "--review-minutes": "1.5" }))).code, 0);
@@ -252,7 +252,7 @@ describe("spp race file", () => {
       findings: [
         { source: "review", severity: "critical", outcome: "confirmed", round: 1 },
         { source: "review-next", severity: "minor", outcome: "raised", round: 1 },
-        { source: "both", severity: "important", outcome: "refuted", round: 2 },
+        { source: "review-next", severity: "important", outcome: "refuted", round: 2 },
         { source: "review", severity: "important", outcome: "raised", round: 2 },
       ],
       by: { skill: "race", version: pluginVersion() },
@@ -300,38 +300,44 @@ describe("spp race file", () => {
     assert.deepEqual(data.findings.map((f: { outcome: string }) => f.outcome), ["fixed", "dismissed", "refuted", "raised"]);
   });
 
-  // #571: a shared finding's review-next side reaches the record with its own severity and outcome.
-  const shared = { id: "F1", source: "both", severity: "minor", next: ["N1"], nextFindings: [{ id: "N1", line: 12, severity: "critical", title: "Retry drops the write", body: "It drops it.", verify: { answer: "CONFIRMED", evidence: "e" } }] };
-  test("a shared finding carries review-next's side, its outcome the wave comment's for that side, and Anonymous names no id", async () => {
+  // #571, R2-F3: a shared place is two flat findings, review-next's with its own severity, words and outcome.
+  const sharedPair = [
+    { id: "F1", source: "both", severity: "minor", next: ["N1"] },
+    { id: "N1", source: "review-next", shares: "F1", line: 12, severity: "critical", title: "Retry drops the write", body: "It drops it.", verify: { answer: "CONFIRMED", evidence: "e" } },
+  ];
+  test("a shared place records review-next's finding as its own entry, its outcome the wave comment's for N1, and Anonymous names no id", async () => {
     const c = checkout();
     setAuto(c);
-    merged(c, [shared]);
+    merged(c, sharedPair);
     assert.equal((await race(c, noteArgs())).code, 0);
     const wave = `<!-- sdd-wave -->\nx\n${encodeTrailer({
       waves: [],
       panel: [],
-      outcomes: [{ gate: "slice", pr: PR, round: 1, findings: [{ id: "F1", severity: "minor", title: "t", outcome: "raised", source: "both", next: ["N1"], file: "src/cart.ts", line: 10, nextFindings: [{ id: "N1", severity: "critical", title: "t", outcome: "fixed", line: 12 }] }] }],
+      outcomes: [{ gate: "slice", pr: PR, round: 1, findings: [
+        { id: "F1", severity: "minor", title: "t", outcome: "raised", source: "both", next: ["N1"], file: "src/cart.ts", line: 10 },
+        { id: "N1", severity: "critical", title: "t", outcome: "fixed", source: "review-next", shares: "F1", file: "src/cart.ts", line: 12 },
+      ] }],
     })}\n`;
     const r = await race(c, ["file", PR], { ...AUTO_NEW(anonKey), [WAVE]: { stdout: JSON.stringify([5, wave, "lead", "MEMBER"]) + "\n" } });
     assert.equal(r.code, 0, r.stderr);
     const comment = recordOf(r);
     const data = readTrailer(comment) as Record<string, any>;
-    assert.deepEqual(data.findings, [{ source: "both", severity: "minor", outcome: "raised", round: 1, nextFindings: [{ severity: "critical", outcome: "fixed" }] }]);
+    assert.deepEqual(data.findings, [{ source: "both", severity: "minor", outcome: "raised", round: 1 }, { source: "review-next", severity: "critical", outcome: "fixed", round: 1 }]);
     const text = comment.slice(0, comment.indexOf("<!-- sdd-data"));
     assert.ok(!text.includes("N1"), "the text names N1");
     shownIn(text, data);
   });
 
-  test("Full Detail: a shared finding's review-next side adds its id, line and words, with its own answer as its outcome", async () => {
+  test("Full Detail: review-next's finding at a shared place has its own line and words, and its own answer as its outcome", async () => {
     const c = checkout("Full Detail");
     setAuto(c);
-    merged(c, [shared]);
+    merged(c, sharedPair);
     assert.equal((await race(c, noteArgs())).code, 0);
     const r = await race(c, ["file", PR], AUTO_NEW("acme/app"));
     assert.equal(r.code, 0, r.stderr);
     const comment = recordOf(r);
     const data = readTrailer(comment) as Record<string, any>;
-    assert.deepEqual(data.findings[0].nextFindings, [{ severity: "critical", outcome: "confirmed", id: "N1", line: 12, words: "Retry drops the write: It drops it." }]);
+    assert.deepEqual(data.findings[1], { source: "review-next", severity: "critical", outcome: "confirmed", round: 1, head: HEAD1, path: "src/cart.ts", line: 12, words: "Retry drops the write: It drops it." });
     assert.equal(data.findings[0].outcome, "raised");
     shownIn(comment.slice(0, comment.indexOf("<!-- sdd-data")), data);
   });
@@ -737,7 +743,7 @@ describe("spp race totals", () => {
   const issues = (...rows: [number, string, string][]) => ({ [SEARCH_ALL]: { stdout: rows.map((r) => JSON.stringify(r)).join("\n") + "\n" } });
 
   const slice1 = rec("slice", { tokens: 100, minutes: 1.5 }, { tokens: 40, minutes: 0.5 }, [["review", "fixed"], ["review", "dismissed"], ["review-next", "fixed"], ["review-next", "refuted"]]);
-  const slice2 = rec("slice", { tokens: null, minutes: null }, { tokens: 60, minutes: 2 }, [["both", "fixed"], ["review-next", "confirmed"], ["review", "raised"]]);
+  const slice2 = rec("slice", { tokens: null, minutes: null }, { tokens: 60, minutes: 2 }, [["both", "fixed"], ["review-next", "fixed"], ["review-next", "confirmed"], ["review", "raised"]]);
   const main1 = rec("main", { tokens: 900, minutes: 31 }, { tokens: 150, minutes: 4.25 }, [["review", "fixed"], ["review-next", "dismissed"]]);
   const HAPPY = {
     ...issues([900, "Race records: abc", ISSUE_BODY], [901, "Race records: acme/app", ISSUE_BODY]),
@@ -745,7 +751,7 @@ describe("spp race totals", () => {
     [ALL_COMMENTS(901)]: { stdout: lines(comment(main1)) },
   };
   const COLUMNS =
-    "Fixed: the author fixed the finding. False alarms: refuted by a verifier or dismissed by a person. A shared finding counts for each review by its own side, and review has no verifier, so its false alarms are dismissals alone.\n";
+    "Fixed: the author fixed the finding. False alarms: refuted by a verifier or dismissed by a person. Each finding counts for the review that raised it, and review has no verifier, so its false alarms are dismissals alone.\n";
   // A review's two lines, the trusted authors' sums then everyone's, the same text unless `everyone` differs.
   const both = (review: string, trusted: string, everyone = trusted) => [`  ${review}: ${trusted} (trusted authors)`, `  ${review}: ${everyone} (everyone)`];
   const HAPPY_OUT =
@@ -825,36 +831,27 @@ describe("spp race totals", () => {
     });
   }
 
-  test("a shared finding counts today's side for review and each review-next side for review-next; one filed before the sides were kept counts for both", async () => {
+  test("a shared place counts today's both finding for review and review-next's own finding for review-next", async () => {
     const shared = {
       ...rec("slice", { tokens: 1, minutes: 1 }, { tokens: 1, minutes: 1 }, []),
       findings: [
-        { source: "both", severity: "minor", outcome: "raised", round: 1, nextFindings: [{ severity: "critical", outcome: "fixed" }] },
-        { source: "both", severity: "important", outcome: "dismissed", round: 1, nextFindings: [{ severity: "minor", outcome: "refuted" }, { severity: "important", outcome: "fixed" }] },
-        { source: "both", severity: "important", outcome: "fixed", round: 2 },
+        { source: "both", severity: "minor", outcome: "raised", round: 1 },
+        { source: "review-next", severity: "critical", outcome: "fixed", round: 1 },
+        { source: "both", severity: "important", outcome: "dismissed", round: 1 },
+        { source: "review-next", severity: "minor", outcome: "refuted", round: 1 },
+        { source: "review-next", severity: "important", outcome: "fixed", round: 1 },
       ],
     };
     const gh = { ...issues([900, "Race records: abc", ISSUE_BODY]), [ALL_COMMENTS(900)]: { stdout: lines(comment(shared)) } };
     const r = await race(checkout(), ["totals"], gh);
     assert.equal(r.code, 0, r.stderr);
-    // review: the old shared finding fixed, the dismissed one a false alarm. review-next: two fixed sides plus the old
-    // finding, and the refuted side, which is never review's.
+    // review: the dismissed both finding is its false alarm. review-next: two fixed and the refuted one, never review's.
     const expected = [
       "Slice gate: 1 Race record, 1 from trusted authors",
-      ...both("review", "fixed 1, false alarms 1, cost 1 tokens, 1.0 minutes"),
-      ...both("review-next", "fixed 3, false alarms 1, cost 1 tokens, 1.0 minutes"),
+      ...both("review", "fixed 0, false alarms 1, cost 1 tokens, 1.0 minutes"),
+      ...both("review-next", "fixed 2, false alarms 1, cost 1 tokens, 1.0 minutes"),
     ].join("\n") + "\n";
     assert.ok(r.stdout.startsWith(expected), r.stdout);
-  });
-
-  test("a record whose shared finding has wrongly typed review-next sides is unreadable", async () => {
-    const withSides = (nextFindings: unknown) => ({ ...slice1, findings: [{ source: "both", severity: "minor", outcome: "raised", round: 1, nextFindings }] });
-    const bad = [withSides("x"), withSides([null]), withSides([{ severity: "huge", outcome: "fixed" }]), withSides([{ severity: "minor", outcome: "won" }])];
-    const gh = { ...issues([900, "Race records: abc", ISSUE_BODY]), [ALL_COMMENTS(900)]: { stdout: lines(comment(slice1), ...bad.map(comment)) } };
-    const r = await race(checkout(), ["totals"], gh);
-    assert.equal(r.code, 0, r.stderr);
-    assert.equal(r.stderr, "spp race totals: skipped 4 unreadable Race records\n");
-    assert.ok(r.stdout.startsWith(SLICE1_ONLY), r.stdout);
   });
 
   test("every author's records count, and those by the gh user or an OWNER, MEMBER or COLLABORATOR are also totalled apart", async () => {

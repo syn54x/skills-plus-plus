@@ -229,21 +229,19 @@ export function applyVerifications(result: MergeResult, text: string, where: str
   return { ...result, findings, counts: { ...result.counts, verify: { confirmed, refuted: answers.size - confirmed } } };
 }
 
-/** Which review raised a finding at a raced gate: today's review, `review-next`, or both. */
+/**
+ * Which review raised a finding at a raced gate: `review` (today's review), `review-next`, or `both`, today's finding
+ * at a place `review-next` also raised a finding.
+ */
 export type Source = "review" | "review-next" | "both";
 export const SOURCES = ["review", "review-next", "both"] as const satisfies readonly Source[];
 /**
- * `review-next`'s side of a shared finding, as that review raised it: its own `N<n>` id, line, severity, words, Law
- * tag and Verify pass answer. The file is the shared finding's.
+ * One finding of the raced list, raised by one review. Today's keep their `F<n>` ids; `review-next`'s are `N<n>`, `n`
+ * being its `F<n>` in `review-next`'s own list, each with its own line, severity, words and Verify pass answer. Where the
+ * two share a place, today's finding is `both` and names `review-next`'s in `next`, and each of those is `review-next`
+ * and names today's in `shares`: the pairing is a reference between entries, never a nesting.
  */
-export type NextSide = { id: string; line: number; severity: Severity; title: string; body: string; law?: string; verify?: Merged["verify"] };
-/**
- * One finding of the raced list. A today's finding keeps its `F<n>` id; one only `review-next` raised is `N<n>`, `n`
- * being its `F<n>` in `review-next`'s own list. A `both` finding is today's finding as today's review raised it, with
- * `next` naming the `N<n>` ids folded into it and `nextFindings` holding each one's own facts in that order; a
- * `review-next` answer stays on its side and never reaches today's `verify`.
- */
-export type RacedFinding = Merged & { source: Source; next?: string[]; nextFindings?: NextSide[] };
+export type RacedFinding = Merged & { source: Source; next?: string[]; shares?: string };
 /** A recorded finding's outcome before anyone marks it: its Verify pass answer, or `raised` when it has none. */
 export type FirstOutcome = "raised" | "confirmed" | "refuted";
 export const firstOutcome = (f: { verify?: Merged["verify"] }): FirstOutcome => (f.verify ? (f.verify.answer === "CONFIRMED" ? "confirmed" : "refuted") : "raised");
@@ -291,53 +289,56 @@ export function parseNextFindings(json: unknown, where: string): Merged[] {
 
 /**
  * Checks the findings of a `spp findings merge --json --race` output, the one reader of that list for every command
- * that records it. Throws an Error that starts with `where` when the list is missing or an entry lacks a field its
- * kind needs, has an id other than `F<n>` or `N<n>`, a `source` other than `review`, `review-next` or `both`, a `next`
- * that is not a list of ids, or a `verify.answer` other than CONFIRMED or REFUTED, on itself or on a side.
+ * that records it. Throws an Error that starts with `where` when the list is missing or an entry lacks a field it
+ * needs, has an id other than `F<n>` or `N<n>`, a `source` other than `review`, `review-next` or `both`, or a
+ * `verify.answer` other than CONFIRMED or REFUTED; or when the pairing does not hold: an `F<n>` is `review` or `both`
+ * and an `N<n>` is `review-next`, a `both` finding's `next` lists `N<n>` ids, a `shares` names an `F<n>` and sits only on
+ * an `N<n>`, and each `N<n>` in a `next` is an entry whose `shares` names that `F<n>`, and the reverse.
  */
 export function parseRacedFindings(json: unknown, where: string): RacedFinding[] {
-  return listOf(json, where, (f, at): RacedFinding => {
+  const found = listOf(json, where, (f, at): RacedFinding => {
     const m = mergedOf(f, at, /^[FN][1-9]\d*$/, "F<n> or N<n>");
-    if (!SOURCES.includes(f.source as Source)) at(`source must be one of ${SOURCES.join(", ")}`);
-    if (f.next !== undefined && !(isStrings(f.next) && (f.next as string[]).every((id) => /^N[1-9]\d*$/.test(id)))) at("next must be a list of N<n> ids");
-    if (f.nextFindings !== undefined && !Array.isArray(f.nextFindings)) at("nextFindings must be a list");
-    const sides = (f.nextFindings as Record<string, unknown>[] | undefined)?.map((n, j): NextSide => {
-      const side: Check = (what) => at(`nextFindings[${j}].${what}`);
-      const { id, line, severity, title, body, law, verify } = mergedOf({ file: f.file, ...n }, side, /^N[1-9]\d*$/, "N<n>");
-      return { id, line, severity, title, body, ...(law !== undefined && { law }), ...(verify && { verify }) };
-    });
-    return { ...m, source: f.source as Source, ...(f.next !== undefined && { next: f.next as string[] }), ...(sides && { nextFindings: sides }) };
+    const source = f.source as Source;
+    if (!SOURCES.includes(source)) at(`source must be one of ${SOURCES.join(", ")}`);
+    if (m.id.startsWith("F") === (source === "review-next")) at(`source ${source} does not go with id ${m.id}`);
+    const ids = (v: unknown, id: RegExp) => Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === "string" && id.test(x));
+    if (source === "both" && !ids(f.next, /^N[1-9]\d*$/)) at("next must be a list of N<n> ids on a both finding");
+    if (source !== "both" && f.next !== undefined) at("next goes only on a both finding");
+    if (f.shares !== undefined && (source !== "review-next" || !ids([f.shares], /^F[1-9]\d*$/))) at("shares must be an F<n> id, on a review-next finding");
+    return { ...m, source, ...(f.next !== undefined && { next: f.next as string[] }), ...(f.shares !== undefined && { shares: f.shares as string }) };
   });
+  // The two references must name each other, so a reader can follow the pairing either way.
+  for (const f of found) {
+    const named = f.next
+      ? f.next.every((id) => found.find((n) => n.id === id)?.shares === f.id)
+      : f.shares === undefined || !!found.find((t) => t.id === f.shares)?.next?.includes(f.id);
+    if (!named) throw new Error(`${where}: ${f.id}'s ${f.next ? "next" : "shares"} and its pair do not name each other`);
+  }
+  return found;
 }
 
 /**
- * Puts today's findings and `review-next`'s in one list. A `review-next` finding on the same file as a today's one,
- * fewer than WINDOW lines away and under the same tag, folds into the nearest such (then the lower id), which becomes
- * `both` and keeps it beside its own facts: the id in `next`, the finding as `review-next` raised it in
- * `nextFindings`. Today's findings come first, their own fields unchanged; each unshared `review-next` finding follows
- * as `N<n>`.
+ * Puts today's findings and `review-next`'s in one list, one entry per finding. A `review-next` finding on the same file
+ * as a today's one, fewer than WINDOW lines away and under the same tag, shares the nearest such one's place (then the
+ * lower id): that today's finding becomes `both` and lists it in `next`, and it names that finding in `shares`. Today's
+ * findings come first, their own fields unchanged; every `review-next` finding follows as `N<n>`, in its list's order,
+ * with its own fields.
  */
 export function raceFindings(today: Merged[], next: Merged[]): { findings: RacedFinding[]; source: Record<Source, number> } {
   const num = (id: string) => Number(id.slice(1));
-  const took = new Map<Merged, Merged[]>(today.map((t) => [t, []]));
-  const alone: Merged[] = [];
+  const shares = new Map<Merged, Merged>();
   for (const n of next) {
     const near = today
       .filter((t) => t.file === n.file && Math.abs(t.line - n.line) < WINDOW && tagOf(t.title) === tagOf(n.title))
       .sort((a, b) => Math.abs(a.line - n.line) - Math.abs(b.line - n.line) || num(a.id) - num(b.id))[0];
-    if (near) took.get(near)!.push(n);
-    else alone.push(n);
+    if (near) shares.set(n, near);
   }
   const findings: RacedFinding[] = [
     ...today.map((t): RacedFinding => {
-      const ns = took.get(t)!.sort((a, b) => num(a.id) - num(b.id));
-      if (!ns.length) return { ...t, source: "review" };
-      const nextFindings = ns.map((n): NextSide => ({
-        id: `N${num(n.id)}`, line: n.line, severity: n.severity, title: n.title, body: n.body, ...(n.law !== undefined && { law: n.law }), ...(n.verify && { verify: n.verify }),
-      }));
-      return { ...t, source: "both", next: nextFindings.map((n) => n.id), nextFindings };
+      const ns = next.filter((n) => shares.get(n) === t).map((n) => num(n.id)).sort((a, b) => a - b);
+      return ns.length ? { ...t, source: "both", next: ns.map((n) => `N${n}`) } : { ...t, source: "review" };
     }),
-    ...alone.map((n): RacedFinding => ({ ...n, id: `N${num(n.id)}`, source: "review-next" })),
+    ...next.map((n): RacedFinding => ({ ...n, id: `N${num(n.id)}`, source: "review-next", ...(shares.has(n) && { shares: shares.get(n)!.id }) })),
   ];
   const source = Object.fromEntries(SOURCES.map((s) => [s, findings.filter((f) => f.source === s).length])) as Record<Source, number>;
   return { findings, source };

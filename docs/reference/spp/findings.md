@@ -28,11 +28,12 @@ files, or one file with `"persona": "review"` written from the review comment's 
 Verify pass ran; only its `findings` key is read, and each entry needs `id` (`F<n>`), `file`, `line`, `title`,
 `severity` and `body`. Today's findings come first, exactly as without `--race`, each with a `source`. A
 `review-next` finding is shared with a today's finding on the same file whose `line` differs by fewer than 5 and
-whose title carries the same tag; the nearest line takes it, then the lower id. A shared finding is today's, its
-own fields unchanged, with `"source": "both"`, `next` naming the `N<n>` ids it took (`N<n>` for that file's `F<n>`)
-and `nextFindings` holding each one's own `id`, `line`, `severity`, `title`, `body`, `law` and `verify`, so either
-side can send it to the author and neither side's answer lands on the other. A today's finding that took none has `"source": "review"`. Each `review-next` finding
-no today's finding took follows, in the file's order, with its id rewritten `N<n>` and `"source": "review-next"`.
+whose title carries the same tag; the nearest line takes it, then the lower id. Each finding is one entry, raised by
+one review. A today's finding sharing its place is `"source": "both"`, its own fields unchanged, with `next` naming
+the `N<n>` ids there (`N<n>` for that file's `F<n>`); one sharing with none is `"source": "review"`. Every `review-next`
+finding follows, in the file's order, with its id rewritten `N<n>`, `"source": "review-next"`, all its own fields
+(its `severity`, words and `verify` included), and `shares` naming the today's finding whose place it shares, so
+each finding reaches the author in its own words and neither review's answer lands on the other.
 `counts` gains `source: { review, review-next, both }` over the whole list; `counts.severity`, `counts.persona`,
 the verdict and `--fix-diff` stay today's alone. `--race` needs `--json` and does not take `--verified`. Without
 `--race` no finding has a `source`.
@@ -107,11 +108,10 @@ on a line it added or changed, and not merged with a finding from a recheck-* fi
 "fix-regression <id> recorded" or "fix-regression <id> not recorded: <reason>" line per such finding.
 --race <file> (needs --json, not --verified) adds review-next's findings at a raced gate: <file> is the --json output
 of spp findings merge over review-next's own findings. Today's findings print first, as without --race, each with
-"source": "review", or "both" when a review-next finding on the same file, fewer than 5 lines away and under the same
-title tag, folds into it (the nearest line takes it, then the lower id); a "both" finding keeps today's fields and
-gains "next": ["N1", ...] and "nextFindings": [{ id, line, severity, title, body, law?, verify? }], review-next's own
-facts per N id. Each review-next finding left over follows as N<n> (its F<n>)
-with "source": "review-next". counts gains source { review, review-next, both }; the verdict counts today's alone.
+"source": "review", or "both" with "next": ["N1", ...] when review-next raised a finding on the same file, fewer than 5
+lines away and under the same title tag (the nearest line takes it, then the lower id). Every review-next finding
+follows as its own entry, N<n> (its F<n>), with "source": "review-next", its own fields, and "shares": "F<n>" when it
+shares a today's finding's place. counts gains source { review, review-next, both }; the verdict counts today's alone.
 ```
 
 ## Type Aliases
@@ -253,30 +253,8 @@ finding is ticket-mandated; else MERGE.
 type Source = "review" | "review-next" | "both";
 ```
 
-Which review raised a finding at a raced gate: today's review, `review-next`, or both.
-
-***
-
-### NextSide
-
-```ts
-type NextSide = object;
-```
-
-`review-next`'s side of a shared finding, as that review raised it: its own `N<n>` id, line, severity, words, Law
-tag and Verify pass answer. The file is the shared finding's.
-
-#### Properties
-
-| Property | Type |
-| ------ | ------ |
-| <a id="property-id-2"></a> `id` | `string` |
-| <a id="property-line-2"></a> `line` | `number` |
-| <a id="property-severity-2"></a> `severity` | [`Severity`](#severity) |
-| <a id="property-title-3"></a> `title` | `string` |
-| <a id="property-body-2"></a> `body` | `string` |
-| <a id="property-law-2"></a> `law?` | `string` |
-| <a id="property-verify-1"></a> `verify?` | [`Merged`](#merged)\[`"verify"`\] |
+Which review raised a finding at a raced gate: `review` (today's review), `review-next`, or `both`, today's finding
+at a place `review-next` also raised a finding.
 
 ***
 
@@ -286,10 +264,10 @@ tag and Verify pass answer. The file is the shared finding's.
 type RacedFinding = Merged & object;
 ```
 
-One finding of the raced list. A today's finding keeps its `F<n>` id; one only `review-next` raised is `N<n>`, `n`
-being its `F<n>` in `review-next`'s own list. A `both` finding is today's finding as today's review raised it, with
-`next` naming the `N<n>` ids folded into it and `nextFindings` holding each one's own facts in that order; a
-`review-next` answer stays on its side and never reaches today's `verify`.
+One finding of the raced list, raised by one review. Today's keep their `F<n>` ids; `review-next`'s are `N<n>`, `n`
+being its `F<n>` in `review-next`'s own list, each with its own line, severity, words and Verify pass answer. Where the
+two share a place, today's finding is `both` and names `review-next`'s in `next`, and each of those is `review-next`
+and names today's in `shares`: the pairing is a reference between entries, never a nesting.
 
 #### Type Declaration
 
@@ -297,4 +275,4 @@ being its `F<n>` in `review-next`'s own list. A `both` finding is today's findin
 | ------ | ------ |
 | `source` | [`Source`](#source) |
 | `next?` | `string`[] |
-| `nextFindings?` | [`NextSide`](#nextside)[] |
+| `shares?` | `string` |

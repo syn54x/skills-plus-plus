@@ -43,17 +43,17 @@ A raced gate is a **Review race**: today's review and `review-next` both read th
 
 ## What the author gets
 
-A finding in `merged.json` is **sendable** by its `source`:
+Every entry of `merged.json` is one finding, raised by one review, with its own `severity`, `file`, `line`, `title`, `body` and, for a `review-next` one, `verify` when a verifier answered it. Where the two reviews raised findings at one place, today's is `both` and lists review-next's ids in `next`, and each of those is its own `review-next` entry naming today's in `shares`. A finding is **sendable** by its own `source` and `severity`, never by its pair's:
 
-- `review`: when it is Critical or Important.
-- `review-next`: when it is Critical or Important and its verifier's answer is not `REFUTED`. A refuted one is recorded and never sent.
-- `both`: when either side makes it Critical or Important. Its own `severity`, `line`, `title` and `body` are today's side, which carries no `verify`. Its `nextFindings` holds the review-next side, one entry per `N<n>` id in `next`, each with its own `id`, `line`, `severity`, `title`, `body` and, when a verifier answered it, `verify`. It is sendable when today's `severity` is Critical or Important, or when an entry of `nextFindings` is Critical or Important and its `verify.answer` is not `REFUTED`.
+- `review` or `both`: when it is Critical or Important.
+- `review-next`: when it is Critical or Important and its verifier's answer is not `REFUTED`, whether or not it `shares` a place. A refuted one is recorded and never sent.
 
-Each sendable finding is one line, opening with its id and its source, then the severity, `file:line`, title and body of the side that made it sendable: today's when today's side does, otherwise the first `nextFindings` entry that does, with the finding's `file` and that entry's own `line`:
+Each sendable finding is its own line, in its own words: its id and source (with `shares F<n>` for a `review-next` finding that has one), then its severity, `file:line`, title and body. So a Minor `both` finding is not sent, while a sendable `review-next` finding at its place is, and an Important `both` finding and a Critical one at its place are two lines:
 
 ```text
 F1 [review] · Important · src/import.ts:40 · <title> · <body>
-F2 [both] · Critical · src/parse.ts:12 · <title> · <body>
+F2 [both] · Important · src/parse.ts:10 · <title> · <body>
+N4 [review-next, shares F2] · Critical · src/parse.ts:12 · <title> · <body>
 N3 [review-next] · Important · src/write.ts:88 · <title> · <body>
 ```
 
@@ -65,12 +65,12 @@ Today's review can fail on a Critical or Important finding that `merged.json` do
 
 ## Fixed
 
-After a fix round the new head is gated again, raced when its action says so, and step 6 of that round marks what the fix settled. Only findings that were sent to a worker are marked; `dismissed` stays a person's call. A sent `both` finding has two sides, each marked on its own: `--set F<n>=fixed` marks today's side by the `F<n>` rule, and `--set N<n>=fixed` marks a `nextFindings` entry by the `N<n>` rule, at that entry's `line`.
+After a fix round the new head is gated again, raced when its action says so, and step 6 of that round marks what the fix settled. Only findings whose own line was in the message to a worker are marked, each by its own id: an `N<n>` that shares a sent `F<n>`'s place but was not sendable itself is not marked. `dismissed` stays a person's call.
 
 - **An `F<n>`** (`review` or `both`) is `fixed` when today's re-review answers `ADDRESSED` for it: the `ADDRESSED` line at its `file:line` in `review`'s scoped re-review, or the panel recheck's `ADDRESSED` for that id. Where today's side read the pull request whole again and gives no such answer (the single `review` at the Main gate), it is `fixed` by the `N<n>` rule below, read against today's new findings.
-- **An `N<n>`** (a `review-next` finding, or a `nextFindings` entry of a `both` one) is `fixed` only when both of these hold:
-  1. **The fix changed lines at its place.** Run `git diff --unified=0 <round R-1's head> <round R's head> -- <its file>`. Each hunk header `@@ -a,b +c,d @@` says the fix changed the old file's lines `a` to `a+b-1`, or, when `b` is 0, added lines just after line `a`. A count left out, as in `@@ -40 +40 @@`, is 1. The finding's place is its line, five lines either side. The fix changed it when any hunk's old lines (or, for an added-only hunk, line `a`) fall in that window. No hunk in its file, or none in the window, means the fix did not change it.
-  2. **Round `R`'s `review-next` no longer raises it.** Its findings hold none in the same file within five lines of the old finding's line, and none in that file with the same title, case and punctuation ignored.
+- **An `N<n>`** (a `review-next` finding, sharing a place or not) is `fixed` only when both of these hold:
+  1. **The fix changed lines at its place.** First run `git diff --name-status -M <round R-1's head> <round R's head> -- <its file>`: when it shows the file deleted (`D`) or renamed (`R...`), the fix did not change it in a way this rule can read, so it is not `fixed`. Otherwise run `git diff --unified=0 <round R-1's head> <round R's head> -- <its file>`. Each hunk header `@@ -a,b +c,d @@` says the fix changed the old file's lines `a` to `a+b-1`, or, when `b` is 0, added lines just after line `a`. A count left out, as in `@@ -40 +40 @@`, is 1. The finding's place is its line, five lines either side. The fix changed it when any hunk's old lines (or, for an added-only hunk, line `a`) fall in that window. No hunk in its file, or none in the window, means the fix did not change it.
+  2. **Round `R`'s `review-next` no longer raises it.** Its findings hold none in the same file within five lines of the old finding's line, and none anywhere, in any file, with the same title, case and punctuation ignored, so a finding raised again under a moved file still counts as raised.
 
   When either fails, the finding's outcome stays as it was recorded. Every return-mode run is a whole first review, so a quiet new round alone says only that one run missed it.
 - **A finding the new round still raises** keeps its outcome and comes back as a finding of round `R`. In a round where `review-next` did not run, no `N<n>` is marked.

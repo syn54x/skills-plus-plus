@@ -27,15 +27,13 @@ Its forms:
   the `--json` output of `spp findings merge ... --verified` and records each finding that carries `verify` as
   `confirmed` or `refuted`; a finding with no `verify` (a Minor one) is not recorded. A raced gate's `--merged`
   file, the output of `spp findings merge ... --race`, is told by a `source` on any finding: every finding in it is
-  recorded, Minor ones included, with its `source` (`review`, `review-next` or `both`), `file`, `line` and, on a
-  shared finding, the `N<n>` ids it took in `next` and, in `nextFindings`, review-next's side of each with its own
-  `id`, `severity`, `title`, `outcome` and `line`. Each side's outcome follows its own answer: `confirmed` or
-  `refuted` when it carries `verify` and `raised` when it does not, so a review-next answer never marks today's
-  finding. The file is read as `spp findings merge` writes it, and an entry missing a field, any other `source` or
+  recorded, Minor ones included, one entry per finding, with its `source` (`review`, `review-next` or `both`),
+  `file`, `line`, and the pairing at a shared place: `next` on today's `both` finding, `shares` on each `review-next`
+  finding there. Each finding's outcome follows its own answer: `confirmed` or `refuted` when it carries `verify` and
+  `raised` when it does not, so a review-next answer never marks today's finding. The file is read as `spp findings merge` writes it, and an entry missing a field, any other `source` or
   any other answer exits 1 naming the file. `--set` marks findings already
-  recorded for that gate, pull request and round `fixed` or `dismissed`, by `F<n>` or by `N<n>`: an `N<n>` names
-  the recorded finding with that id or review-next's side with that id in a shared finding's `nextFindings` (on an
-  entry recorded before `nextFindings`, the shared finding whose `next` holds it). A `--merged` write replaces the
+  recorded for that gate, pull request and round `fixed` or `dismissed`, by their id, `F<n>` or `N<n>`, each finding
+  alone. A `--merged` write replaces the
   whole entry with the same gate, `pr` and round, and a `--set` write changes only the findings it names. A `--set`
   that changes an outcome on a raced entry also appends a line to the checkout's race log, so the pull request's
   Race record is pending again (`spp race pending`) and the next `spp race file` rebuilds it from the outcomes now
@@ -116,10 +114,9 @@ without it a round is keyed among the rounds with no PR; a round shown but never
 wave outcomes records each finding's outcome at one gate (slice or main) on one pull request in one round: --merged takes the
 --json output of spp findings merge ... --verified and records every verified finding as confirmed or refuted, replacing
 the entry with the same gate, --pr and --round; a raced gate's --merged file (the --race output, whose findings carry
-a source) records every finding with its source (review, review-next or both), file, line and next, and each shared
-finding's review-next sides in nextFindings, each side as confirmed, refuted, or raised when no verifier answered it;
---set marks findings already recorded fixed or dismissed, by F<n> or by an N<n> that is a review-next finding or a
-review-next side of a shared finding (at least one of --merged and --set is
+a source) records every finding, one entry each, with its source (review, review-next or both), file, line, and next or
+shares where two share a place, each as confirmed, refuted, or raised when no verifier answered it; --set marks
+findings already recorded fixed or dismissed by id, F<n> or N<n> (at least one of --merged and --set is
 needed, --pr takes the pull request URL, and a --merged file that cannot be used exits 1); a --set that changes a
 raced entry's outcome makes that pull request's Race record pending again, to be filed afresh;
 wave pr records the PR on the last wave whose tickets hold --ticket, in any of its forms (number, owner/repo#N, URL).
@@ -146,7 +143,7 @@ trailer under `outcomes`, one entry per gate, `pr` and round.
 | <a id="property-gate"></a> `gate` | `"slice"` \| `"main"` | - |
 | <a id="property-pr"></a> `pr` | `string` | - |
 | <a id="property-round"></a> `round` | `number` | - |
-| <a id="property-findings"></a> `findings` | `object`[] | An entry is a raced gate's when its findings carry `source`; then each also carries `file` and `line`, and a `both` finding the `N<n>` ids it took in `next` and, in `nextFindings`, review-next's side of each with that side's own severity, title, line and outcome. A shared finding's own fields are today's side. `raised` means no verifier answered it and nobody has marked it yet. |
+| <a id="property-findings"></a> `findings` | `object`[] | An entry is a raced gate's when its findings carry `source`; then each also carries `file` and `line`, and a `both` finding names the `review-next` findings at its place in `next`, each of which names it back in `shares`. `raised` means no verifier answered it and nobody has marked it yet. |
 
 ***
 

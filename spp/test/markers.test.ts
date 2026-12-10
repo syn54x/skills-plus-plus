@@ -462,34 +462,26 @@ describe("wave outcomes errors", () => {
   }
 });
 
-// #548: a raced gate's entry names review-next's own findings N<n>, and a shared finding lists them in `next`.
+// #548, R2-F3: a raced gate's entry holds one flat finding per review, review-next's named N<n>.
 describe("wave outcomes --set on a raced gate", () => {
   const PR = "https://github.com/acme/shop/pull/31";
   const stored = [
-    { id: "F1", severity: "important", title: "Retry is unbounded", outcome: "raised", source: "both", next: ["N1"], file: "src/a.ts", line: 10, nextFindings: [{ id: "N1", severity: "critical", title: "Retry loop never stops", outcome: "confirmed", line: 12 }] },
+    { id: "F1", severity: "important", title: "Retry is unbounded", outcome: "raised", source: "both", next: ["N1"], file: "src/a.ts", line: 10 },
     { id: "F2", severity: "minor", title: "Name says nothing", outcome: "raised", source: "review", file: "src/b.ts", line: 3 },
+    { id: "N1", severity: "critical", title: "Retry loop never stops", outcome: "confirmed", source: "review-next", shares: "F1", file: "src/a.ts", line: 12 },
     { id: "N2", severity: "important", title: "Unescaped input", outcome: "refuted", source: "review-next", file: "src/c.ts", line: 7 },
   ];
-  const outcomes = (findings: unknown[]) => [{ gate: "slice", pr: PR, round: 1, findings }];
-  type Recorded = { id: string; outcome: string; nextFindings?: { id: string; outcome: string }[] };
-  const set = async (item: string, findings: unknown[] = stored) => {
-    const comment = { id: 701, body: `<!-- sdd-wave -->\n(rendered)\n${trailer({ waves: [], panel: [], outcomes: outcomes(findings) })}\n` };
+  const comment = { id: 701, body: `<!-- sdd-wave -->\n(rendered)\n${trailer({ waves: [], panel: [], outcomes: [{ gate: "slice", pr: PR, round: 1, findings: stored }] })}\n` };
+  const set = async (item: string) => {
     const r = await runCase("wave", scratchCase(["12", "outcomes", "--gate", "slice", "--pr", PR, "--round", "1", "--set", item], [comment]));
     assert.equal(r.code, 0, r.stderr);
-    const written = (readTrailer(body((r.writes as Write[])[0]))?.outcomes as { findings: Recorded[] }[])[0].findings;
-    return written.flatMap((f) => [[f.id, f.outcome], ...(f.nextFindings ?? []).map((n) => [n.id, n.outcome])]);
+    return (readTrailer(body((r.writes as Write[])[0]))?.outcomes as { findings: { id: string; outcome: string }[] }[])[0].findings.map((f) => [f.id, f.outcome]);
   };
 
-  // #569 F4: each side of a shared finding keeps its own outcome.
-  test("--set N1=fixed marks review-next's side of the shared finding, and --set N2=dismissed marks N2, changing nothing else", async () => {
-    assert.deepEqual(await set("N1=fixed"), [["F1", "raised"], ["N1", "fixed"], ["F2", "raised"], ["N2", "refuted"]]);
-    assert.deepEqual(await set("N2=dismissed"), [["F1", "raised"], ["N1", "confirmed"], ["F2", "raised"], ["N2", "dismissed"]]);
-    assert.deepEqual(await set("F1=fixed"), [["F1", "fixed"], ["N1", "confirmed"], ["F2", "raised"], ["N2", "refuted"]]);
-  });
-
-  test("on an entry recorded before nextFindings, --set N1=fixed still marks the shared finding whose next holds N1", async () => {
-    const { nextFindings: _, ...old } = stored[0];
-    assert.deepEqual(await set("N1=fixed", [old]), [["F1", "fixed"]]);
+  test("--set N1=fixed marks only review-next's N1, F1=fixed only today's F1, and N2=dismissed only N2", async () => {
+    assert.deepEqual(await set("N1=fixed"), [["F1", "raised"], ["F2", "raised"], ["N1", "fixed"], ["N2", "refuted"]]);
+    assert.deepEqual(await set("F1=fixed"), [["F1", "fixed"], ["F2", "raised"], ["N1", "confirmed"], ["N2", "refuted"]]);
+    assert.deepEqual(await set("N2=dismissed"), [["F1", "raised"], ["F2", "raised"], ["N1", "confirmed"], ["N2", "dismissed"]]);
   });
 });
 
