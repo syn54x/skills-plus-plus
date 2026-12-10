@@ -135,7 +135,7 @@ spp race file "$PR_URL"
 | Anonymous | the spp version, the gate, each review's verdicts per round and its summed tokens and minutes, and each finding's source, severity, outcome and round, shown as counts |
 | Full Detail | the same, plus the repo, the pull request number, and per finding the head commit its round read, the path, the line and its words (the title, then the body with every fenced block taken out) |
 
-It never holds code. The readable text shows every value the trailer holds, because the preview is what the person approves.
+It never holds code. The readable text shows every value the trailer holds, because the preview is what the person approves. A finding's path and words show as code spans, so an `@name` in them mentions nobody and a `#12` links no issue.
 
 The record is the person's own comment, starting `<!-- spp-race-record -->`, on one issue per repo on `syn54x/skills-plus-plus`, titled `Race records: <repo key>`. The repo key is the lowercased `owner/repo` under Full Detail, and under Anonymous a hash of it under the person's tally secret, so the title names no project. The issue is found by that title and its body's `<!-- spp-race/1 -->` marker and trailer, never by its label, and only one the person or an owner, member or collaborator opened counts. A missing issue is created with the `review-race` label, or with no label when the filer may not add one. Filing the same pull request again rewrites the person's comment for it.
 

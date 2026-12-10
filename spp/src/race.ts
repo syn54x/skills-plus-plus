@@ -178,6 +178,18 @@ export const raceIssueBody = (key: string): string =>
   `${RACE_ISSUE_MARKER}\nEach comment on this issue is the Race record of one raced pull request, filed by spp.\n${encodeTrailer({ race: key })}\n`;
 
 const sum = (xs: (number | null)[]) => (xs.some((x) => x !== null) ? xs.reduce<number>((a, x) => a + (x ?? 0), 0) : null);
+/**
+ * `s` as a Markdown code span, so GitHub turns no `@name` in it into a mention and no `#12` into a link, while the
+ * text still reads exactly as the trailer holds it: the fence is one backtick longer than the longest run inside, padded
+ * with a space when `s` starts or ends with a backtick. An empty `s` stays empty.
+ */
+export function codeSpan(s: string): string {
+  if (!s) return "";
+  const fence = "`".repeat(Math.max(0, ...(s.match(/`+/g) ?? []).map((run) => run.length)) + 1);
+  const pad = s.startsWith("`") || s.endsWith("`") ? " " : "";
+  return `${fence}${pad}${s}${pad}${fence}`;
+}
+
 const shown = (x: number | null) => (x === null ? "not recorded" : String(x));
 
 /**
@@ -225,7 +237,7 @@ export function buildRecord(
     !findings.length
       ? "**Findings:** none"
       : full
-        ? ["**Findings:**", "", ...findings.map((f) => `- Round ${f.round}, ${f.source}, ${f.severity}, ${f.outcome}, at ${f.head}, ${f.path} line ${f.line}: ${f.words}`)].join("\n")
+        ? ["**Findings:**", "", ...findings.map((f) => `- Round ${f.round}, ${f.source}, ${f.severity}, ${f.outcome}, at ${f.head}, ${codeSpan(f.path!)} line ${f.line}: ${codeSpan(f.words!)}`)].join("\n")
         : ["| Round | Source | Severity | Outcome | Findings |", "| --- | --- | --- | --- | --- |", ...[...counts].map(([k, n]) => `${k} ${n} |`)].join("\n"),
   ];
   return { render: sections.join("\n\n"), data };

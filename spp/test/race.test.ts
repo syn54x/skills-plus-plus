@@ -330,6 +330,30 @@ describe("spp race file", () => {
     assert.match(comment, /\| review-next \| 1 \| spec=pass,quality=pass \|/);
   });
 
+  test("Full Detail: a finding's @name and #12 reach the text only inside code spans, so GitHub mentions and links nothing", async () => {
+    const c = checkout("Full Detail");
+    setAuto(c);
+    merged(c, [
+      { id: "F1", source: "review", file: "node_modules/@types/node/x.ts", title: "Mark it @internal", body: "Like #12 and @param, see `x` there." },
+      { id: "F2", source: "review", title: "`tick` first", body: "Ends with a tick `" },
+      { id: "F3", source: "review", title: "", body: "" },
+    ]);
+    await race(c, noteArgs());
+    const r = await race(c, ["file", PR], AUTO_NEW("acme/app"));
+    assert.equal(r.code, 0, r.stderr);
+    const comment = recordOf(r);
+    const data = readTrailer(comment) as Record<string, any>;
+    assert.equal(data.findings[0].words, "Mark it @internal: Like #12 and @param, see `x` there.");
+    assert.equal(data.findings[0].path, "node_modules/@types/node/x.ts");
+    const text = comment.slice(0, comment.indexOf("<!-- sdd-data"));
+    shownIn(text, data);
+    // A code span opens and closes on equal backtick runs; what is left outside every span must hold no @name or #N.
+    const outside = text.replace(/(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, "");
+    assert.doesNotMatch(outside, /@\w|#\d/, outside);
+    assert.match(text, /``Mark it @internal: Like #12 and @param, see `x` there\.``/);
+    assert.match(text, /`` `tick` first: Ends with a tick ` ``/);
+  });
+
   test("Full Detail: a fenced block in a finding's body leaves words and text with the title and prose only", async () => {
     const c = checkout("Full Detail");
     setAuto(c);
