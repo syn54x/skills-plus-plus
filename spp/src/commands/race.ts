@@ -18,7 +18,7 @@
  *   pull request, round and id, and files it as the person's own comment on one issue per repo on
  *   syn54x/skills-plus-plus, by the Skill feedback rules.
  * - `spp race pending` lists the pending Race records of the checkout's repo, one per raced pull request with a round
- *   noted since it was last filed. `spp feedback checkpoint` offers them after the Skill feedback candidates.
+ *   noted, or an outcome set on a raced entry with `spp wave <epic> outcomes --set`, since it was last filed. `spp feedback checkpoint` offers them after the Skill feedback candidates.
  * - `spp race skip <pull request URL>` drops a pull request's Race record for good, so no later round offers it again.
  * - `spp race totals` reads every filed Race record and prints, for the Slice gate and the Main gate, how many there are
  *   and, per review, the findings it raised that were fixed or turned out false alarms, and its cost, once for the
@@ -114,8 +114,8 @@ const usage = (sub: string | null, e?: UsageError) => (process.stderr.write((sub
  *   with one `spp race file: <reason>` line under `CI`, outside an Attended session, in a worker's checkout, under
  *   Off, for a pull request with no note, or on a failing `gh` call.
  *
- *   For `pending`: one `<pull request URL> <gate> <epic issue URL>` line per pull request that holds a note later than
- *   the last time it was filed and was never skipped, in the order of each one's first note, and nothing when none is
+ *   For `pending`: one `<pull request URL> <gate> <epic issue URL>` line per pull request that holds a note, or an
+ *   outcome set on its raced wave entry after a note, later than the last time it was filed and was never skipped, in the order of each one's first note, and nothing when none is
  *   pending. Exit 0 either way. It reads only the local race log and makes no `gh` call, so it runs anywhere; a
  *   checkout with no origin remote exits 1 with one `spp race pending: <message>` line on stderr.
  *
