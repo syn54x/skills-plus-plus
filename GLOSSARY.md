@@ -149,9 +149,13 @@ _Avoid_: follow-up pull request, patch
 The step after a review that tries to refute each Critical and Important finding: a fresh read-only reviewer gets only the finding, the head and the diff, and answers CONFIRMED or REFUTED with a line or a command as evidence. Only confirmed findings count toward a verdict.
 _Avoid_: validation, double-check, second review
 
-**Gold set**:
-A fixed list of past pull requests, pinned to their commits, whose real defects and clean merges are known from the record, used to score a review design on what it finds, what it falsely flags, and what it costs.
-_Avoid_: benchmark, eval case
+**Review race**:
+Running `review-next` beside today's review on one pull request, at the **Main gate** or the **Slice gate**. Both sets of findings go to the author, and only today's review decides the gate.
+_Avoid_: horse race, shadow review, A/B test
+
+**Race record**:
+What one raced pull request reports back to spp: each finding's source, severity and outcome, and what each review cost, said as fully as the **Self-improvement mode** allows.
+_Avoid_: race report, telemetry
 
 **Persona**:
 One read-only panel reviewer with a fixed focus. The panel's findings are deduplicated by `spp findings merge`.
