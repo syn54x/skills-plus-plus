@@ -239,7 +239,7 @@ test("a pull request with no review comment has no review record", () => {
   assert.throws(() => goldSet([7], gh), /^Error: #7: no review record$/);
 });
 
-test("the committed cases file holds the 15 pull requests, pinned and unconfirmed", () => {
+test("the committed cases file holds the 15 pull requests, pinned and confirmed", () => {
   const file: GoldSet = JSON.parse(readFileSync(join(here, "..", "gold-set.json"), "utf8"));
   assert.deepEqual(
     file.cases.map((c) => c.pr),
@@ -249,8 +249,8 @@ test("the committed cases file holds the 15 pull requests, pinned and unconfirme
     assert.match(c.base, /^[0-9a-f]{40}$/);
     assert.match(c.head, /^[0-9a-f]{40}$/);
     for (const f of c.findings) {
-      assert.ok(["real defect", "false alarm", "unsettled"].includes(f.label));
-      assert.equal(f.confirmed, false);
+      assert.ok(["real defect", "false alarm"].includes(f.label));
+      assert.equal(f.confirmed, true);
     }
   }
   for (const pr of [1108, 1124]) assert.deepEqual(file.cases.find((c) => c.pr === pr)?.findings, []);
