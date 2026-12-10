@@ -17,6 +17,9 @@
  *   pull request, each finding's outcome taken from the Epic's wave comment when it holds one for the same gate,
  *   pull request, round and id, and files it as the person's own comment on one issue per repo on
  *   syn54x/skills-plus-plus, by the Skill feedback rules.
+ * - `spp race pending` lists the pending Race records of the checkout's repo, one per raced pull request with a round
+ *   noted since it was last filed. `spp feedback checkpoint` offers them after the Skill feedback candidates.
+ * - `spp race skip <pull request URL>` drops a pull request's Race record for good, so no later round offers it again.
  *
  * @module
  */
@@ -33,12 +36,14 @@ import {
   type Cost,
   lastIssue,
   notesFor,
+  pendingRaces,
   RACE_ISSUE_MARKER,
   RACE_LABEL,
   RACE_MARKER,
   raceIssueBody,
   raceIssueTitle,
   readMerged,
+  skipRace,
   writeMark,
   writeNote,
 } from "../race.ts";
@@ -56,6 +61,8 @@ export const USAGE = `usage: spp race note <epic> --gate slice|main --pr <pull r
                      --review-verdict <verdict> --next-verdict <verdict>
                      [--review-tokens <n>] [--review-minutes <m>] [--next-tokens <n>] [--next-minutes <m>]
        spp race file <pull request URL> [--confirm <hash>]
+       spp race pending
+       spp race skip <pull request URL>
 <verdict> is name=value[,name=value...]: spec, coherence and quality each pass or fail, panel MERGE, "FIX FIRST" or "HUMAN DECISION".
 `;
 
@@ -70,9 +77,10 @@ const fail = (sub: string, message: string) => (process.stderr.write(`spp race $
 const usage = (sub: string | null, e?: UsageError) => (process.stderr.write((sub && e?.message ? `spp race ${sub}: ${e.message}\n` : "") + USAGE), 1);
 
 /**
- * Notes a raced round, or files a pull request's Race record.
+ * Notes a raced round, files a pull request's Race record, lists the pending ones or skips one.
  *
- * @param args - `note <epic>` and its flags, or `file <pull request URL>` with `--confirm <hash>`.
+ * @param args - `note <epic>` and its flags; `file <pull request URL>` with `--confirm <hash>`; `pending`, alone; or
+ *   `skip <pull request URL>`.
  * @returns For `note`: `noted <pull request URL> round <R>` and exit 0, with no `gh` call. Under `CI`, under
  *   Self-improvement mode Off or outside an Attended session it notes nothing, prints `spp race note: not recorded:
  *   <reason>` on stderr and exits 0, so a build never stops on it. A `--merged` file that cannot be read, is not JSON,
@@ -100,6 +108,15 @@ const usage = (sub: string | null, e?: UsageError) => (process.stderr.write((sub
  *   with one `spp race file: <reason>` line under `CI`, outside an Attended session, in a worker's checkout, under
  *   Off, for a pull request with no note, or on a failing `gh` call.
  *
+ *   For `pending`: one `<pull request URL> <gate> <epic issue URL>` line per pull request that holds a note later than
+ *   the last time it was filed and was never skipped, in the order of each one's first note, and nothing when none is
+ *   pending. Exit 0 either way. It reads only the local race log and makes no `gh` call, so it runs anywhere; a
+ *   checkout with no origin remote exits 1 with one `spp race pending: <message>` line on stderr.
+ *
+ *   For `skip`: `skipped <pull request URL>` and exit 0, after which no later round offers that pull request again.
+ *   A pull request the race log holds no note for exits 1 with `spp race skip: no Race record noted for <pull request
+ *   URL>` on stderr. It posts nothing, so it runs anywhere.
+ *
  *   Every form exits 1 on a usage error, with the usage on stderr.
  * @example
  * ```bash
@@ -107,13 +124,36 @@ const usage = (sub: string | null, e?: UsageError) => (process.stderr.write((sub
  *   --review-verdict spec=pass,quality=fail --next-verdict spec=pass,quality=pass --review-tokens 310000 --review-minutes 4.5
  * spp race file https://github.com/acme/app/pull/31
  * spp race file https://github.com/acme/app/pull/31 --confirm 9b1c0d2e3f4a
+ * spp race pending
+ * spp race skip https://github.com/acme/app/pull/31
  * ```
  */
 export async function run(args: string[]): Promise<number> {
   const [sub, ...rest] = args;
   if (sub === "note") return note(rest);
   if (sub === "file") return file(rest);
+  if (sub === "pending" && !rest.length) return pending();
+  if (sub === "skip" && rest.length === 1) return skip(rest[0]);
   return usage(null);
+}
+
+// Reads only the local race log, so it runs anywhere.
+function pending(): number {
+  let repo: string;
+  try {
+    repo = currentRepo();
+  } catch (e) {
+    return fail("pending", e instanceof Error ? e.message : String(e));
+  }
+  for (const r of pendingRaces(repo)) process.stdout.write(`${r.pr} ${r.gate} ${r.epic}\n`);
+  return 0;
+}
+
+// Posts nothing, so it is not gated.
+function skip(pr: string): number {
+  if (!skipRace(currentRepo(), pr)) return fail("skip", `no Race record noted for ${pr}`);
+  process.stdout.write(`skipped ${pr}\n`);
+  return 0;
 }
 
 function parseVerdict(flag: string, value: string): string {

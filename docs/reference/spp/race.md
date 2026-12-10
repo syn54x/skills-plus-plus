@@ -16,6 +16,9 @@
   pull request, each finding's outcome taken from the Epic's wave comment when it holds one for the same gate,
   pull request, round and id, and files it as the person's own comment on one issue per repo on
   syn54x/skills-plus-plus, by the Skill feedback rules.
+- `spp race pending` lists the pending Race records of the checkout's repo, one per raced pull request with a round
+  noted since it was last filed. `spp feedback checkpoint` offers them after the Skill feedback candidates.
+- `spp race skip <pull request URL>` drops a pull request's Race record for good, so no later round offers it again.
 
 ## Functions
 
@@ -25,13 +28,13 @@
 function run(args): Promise<number>;
 ```
 
-Notes a raced round, or files a pull request's Race record.
+Notes a raced round, files a pull request's Race record, lists the pending ones or skips one.
 
 #### Parameters
 
 | Parameter | Type | Description |
 | ------ | ------ | ------ |
-| `args` | `string`[] | `note <epic>` and its flags, or `file <pull request URL>` with `--confirm <hash>`. |
+| `args` | `string`[] | `note <epic>` and its flags; `file <pull request URL>` with `--confirm <hash>`; `pending`, alone; or `skip <pull request URL>`. |
 
 #### Returns
 
@@ -64,6 +67,15 @@ For `note`: `noted <pull request URL> round <R>` and exit 0, with no `gh` call. 
   with one `spp race file: <reason>` line under `CI`, outside an Attended session, in a worker's checkout, under
   Off, for a pull request with no note, or on a failing `gh` call.
 
+  For `pending`: one `<pull request URL> <gate> <epic issue URL>` line per pull request that holds a note later than
+  the last time it was filed and was never skipped, in the order of each one's first note, and nothing when none is
+  pending. Exit 0 either way. It reads only the local race log and makes no `gh` call, so it runs anywhere; a
+  checkout with no origin remote exits 1 with one `spp race pending: <message>` line on stderr.
+
+  For `skip`: `skipped <pull request URL>` and exit 0, after which no later round offers that pull request again.
+  A pull request the race log holds no note for exits 1 with `spp race skip: no Race record noted for <pull request
+  URL>` on stderr. It posts nothing, so it runs anywhere.
+
   Every form exits 1 on a usage error, with the usage on stderr.
 
 #### Example
@@ -73,6 +85,8 @@ spp race note 12 --gate slice --pr https://github.com/acme/app/pull/31 --round 1
   --review-verdict spec=pass,quality=fail --next-verdict spec=pass,quality=pass --review-tokens 310000 --review-minutes 4.5
 spp race file https://github.com/acme/app/pull/31
 spp race file https://github.com/acme/app/pull/31 --confirm 9b1c0d2e3f4a
+spp race pending
+spp race skip https://github.com/acme/app/pull/31
 ```
 
 ## Variables
@@ -90,6 +104,8 @@ usage: spp race note <epic> --gate slice|main --pr <pull request URL> --round <R
                      --review-verdict <verdict> --next-verdict <verdict>
                      [--review-tokens <n>] [--review-minutes <m>] [--next-tokens <n>] [--next-minutes <m>]
        spp race file <pull request URL> [--confirm <hash>]
+       spp race pending
+       spp race skip <pull request URL>
 <verdict> is name=value[,name=value...]: spec, coherence and quality each pass or fail, panel MERGE, "FIX FIRST" or "HUMAN DECISION".
 ```
 
