@@ -11,7 +11,16 @@
       "body": "loops forever on a 500 · cap it at 3",
       "source": "both",
       "next": ["N1"],
-      "verify": { "answer": "CONFIRMED", "evidence": "src/a.ts:12 while (true) with no break" }
+      "nextFindings": [
+        {
+          "id": "N1",
+          "line": 12,
+          "severity": "critical",
+          "title": "Retry loop never stops",
+          "body": "the loop has no exit on a 500",
+          "verify": { "answer": "CONFIRMED", "evidence": "src/a.ts:12 while (true) with no break" }
+        }
+      ]
     },
     {
       "id": "F2",

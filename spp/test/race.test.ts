@@ -78,7 +78,7 @@ async function race(c: Checkout, args: string[], gh: Record<string, unknown> = {
   }
 }
 
-type Finding = { id: string; source: string; severity?: string; file?: string; line?: number; title?: string; body?: string; verify?: { answer: string; evidence: string } };
+type Finding = { id: string; source: string; severity?: string; file?: string; line?: number; title?: string; body?: string; verify?: { answer: string; evidence: string }; next?: string[]; nextFindings?: unknown[] };
 const finding = (f: Finding) => ({ severity: "important", file: "src/cart.ts", line: 10, title: "Total ignores the coupon", body: "The total skips the coupon.", personas: ["review"], ...f });
 
 // Writes a --merged file holding `findings` (or `raw` text) into the checkout and returns its name.
@@ -190,6 +190,8 @@ describe("spp race note, its gates and its errors", () => {
     ["a file that is not JSON", "not json"],
     ["{}", "{}"],
     ["a finding with no source", JSON.stringify({ findings: [{ id: "F1", severity: "minor", file: "a", line: 1, title: "t", body: "b" }] })],
+    ["a finding with no line", JSON.stringify({ findings: [{ id: "F1", source: "review", severity: "minor", file: "a", title: "t", body: "b" }] })],
+    ["a verify.answer of MAYBE", JSON.stringify({ findings: [{ id: "F1", source: "review", severity: "minor", file: "a", line: 1, title: "t", body: "b", verify: { answer: "MAYBE", evidence: "e" } }] })],
   ] as const) {
     test(`note with --merged naming ${name} exits 1 naming the file and notes nothing`, async () => {
       const c = checkout();
@@ -298,6 +300,42 @@ describe("spp race file", () => {
     assert.deepEqual(data.findings.map((f: { outcome: string }) => f.outcome), ["fixed", "dismissed", "refuted", "raised"]);
   });
 
+  // #571: a shared finding's review-next side reaches the record with its own severity and outcome.
+  const shared = { id: "F1", source: "both", severity: "minor", next: ["N1"], nextFindings: [{ id: "N1", line: 12, severity: "critical", title: "Retry drops the write", body: "It drops it.", verify: { answer: "CONFIRMED", evidence: "e" } }] };
+  test("a shared finding carries review-next's side, its outcome the wave comment's for that side, and Anonymous names no id", async () => {
+    const c = checkout();
+    setAuto(c);
+    merged(c, [shared]);
+    assert.equal((await race(c, noteArgs())).code, 0);
+    const wave = `<!-- sdd-wave -->\nx\n${encodeTrailer({
+      waves: [],
+      panel: [],
+      outcomes: [{ gate: "slice", pr: PR, round: 1, findings: [{ id: "F1", severity: "minor", title: "t", outcome: "raised", source: "both", next: ["N1"], file: "src/cart.ts", line: 10, nextFindings: [{ id: "N1", severity: "critical", title: "t", outcome: "fixed", line: 12 }] }] }],
+    })}\n`;
+    const r = await race(c, ["file", PR], { ...AUTO_NEW(anonKey), [WAVE]: { stdout: JSON.stringify([5, wave, "lead", "MEMBER"]) + "\n" } });
+    assert.equal(r.code, 0, r.stderr);
+    const comment = recordOf(r);
+    const data = readTrailer(comment) as Record<string, any>;
+    assert.deepEqual(data.findings, [{ source: "both", severity: "minor", outcome: "raised", round: 1, nextFindings: [{ severity: "critical", outcome: "fixed" }] }]);
+    const text = comment.slice(0, comment.indexOf("<!-- sdd-data"));
+    assert.ok(!text.includes("N1"), "the text names N1");
+    shownIn(text, data);
+  });
+
+  test("Full Detail: a shared finding's review-next side adds its id, line and words, with its own answer as its outcome", async () => {
+    const c = checkout("Full Detail");
+    setAuto(c);
+    merged(c, [shared]);
+    assert.equal((await race(c, noteArgs())).code, 0);
+    const r = await race(c, ["file", PR], AUTO_NEW("acme/app"));
+    assert.equal(r.code, 0, r.stderr);
+    const comment = recordOf(r);
+    const data = readTrailer(comment) as Record<string, any>;
+    assert.deepEqual(data.findings[0].nextFindings, [{ severity: "critical", outcome: "confirmed", id: "N1", line: 12, words: "Retry drops the write: It drops it." }]);
+    assert.equal(data.findings[0].outcome, "raised");
+    shownIn(comment.slice(0, comment.indexOf("<!-- sdd-data")), data);
+  });
+
   test("Review (the default): exit 3 with the preview and no write; --confirm <hash> posts the previewed text byte for byte", async () => {
     const c = checkout();
     merged(c, [{ id: "F1", source: "review" }]);
@@ -337,7 +375,6 @@ describe("spp race file", () => {
     merged(c, [
       { id: "F1", source: "review", file: "node_modules/@types/node/x.ts", title: "Mark it @internal", body: "Like #12 and @param, see `x` there." },
       { id: "F2", source: "review", title: "`tick` first", body: "Ends with a tick `" },
-      { id: "F3", source: "review", title: "", body: "" },
     ]);
     await race(c, noteArgs());
     const r = await race(c, ["file", PR], AUTO_NEW("acme/app"));
