@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Scores one review design on the Gold set and writes its section of the Gold set report.
-// Usage: node scripts/gold-set-score.ts --arm panel|single|single-tier [--tier <model>] --ferro <path>
+// Usage: node scripts/gold-set-score.ts --arm panel|single|single-tier [--tier <model>] [--model <model>] --ferro <path>
 //        [--cases scripts/gold-set.json] [--report scripts/gold-set-report.md]
 // The arms: panel (the panel with its Verify pass), single (one reviewer plus the Verify pass) and
 // single-tier (single with the verifier on another Claude tier, named by --tier). --ferro is a local
 // clone of syn54x/ferro-orm. Each scored case is replayed as a pull request in syn54x/spp-ferro-orm,
 // reviewed once by the arm from a worktree of the clone at the case's pinned head, and scored. Nothing
-// writes to syn54x/ferro-orm. The person commits the report once the arms have run.
+// writes to syn54x/ferro-orm. The person commits the report once the arms have run. --model pins the
+// reviewer's model for every arm (default sonnet), so arms compare on one model and the run stays cheap.
 //
 // One-time setup, by the person, before the first run (the harness never creates any of it):
 //   1. Create the private repository syn54x/spp-ferro-orm (empty: no commits, no default branch).
@@ -34,6 +35,7 @@ export type RunInput = {
   env: Record<string, string>;
   ferro: string;
   head: string;
+  model: string;
 };
 // Runs the arm once on a replay pull request; throws when the run fails.
 export type Runner = (input: RunInput) => RunResult;
@@ -52,7 +54,7 @@ const BENCH_URL = `https://github.com/${BENCH}.git`;
 const ARMS: Arm[] = ["panel", "single", "single-tier"];
 const WINDOW = 5;
 const USAGE =
-  "usage: node scripts/gold-set-score.ts --arm panel|single|single-tier [--tier <model>] --ferro <path> [--cases <file>] [--report <file>]";
+  "usage: node scripts/gold-set-score.ts --arm panel|single|single-tier [--tier <model>] [--model <model>] --ferro <path> [--cases <file>] [--report <file>]";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 // Where a standing finding's location meets a Gold set `where`: the line distance, or null when they do not match.
@@ -201,6 +203,7 @@ export function main(argv: string[], deps: Deps): number {
   const arm = arg("--arm") as Arm;
   const tier = arg("--tier");
   const ferro = arg("--ferro");
+  const reviewer = arg("--model") ?? "sonnet";
   if (!ARMS.includes(arm) || !ferro || (arm === "single-tier" && !tier)) {
     deps.stderr(`${USAGE}\n`);
     return 2;
@@ -232,7 +235,7 @@ export function main(argv: string[], deps: Deps): number {
     else
       try {
         const url = replay(c, ferro, deps);
-        const run = deps.runner({ arm, prompt: promptFor(arm, url), url, env, ferro, head: c.head });
+        const run = deps.runner({ arm, prompt: promptFor(arm, url), url, env, ferro, head: c.head, model: reviewer });
         if (!run.reply.includes(MARKER[arm])) throw new Error("the reply has no review in it");
         const { standing, refuted } = parseReply(arm, run.reply);
         if (model === "unknown") model = run.model;
@@ -246,15 +249,27 @@ export function main(argv: string[], deps: Deps): number {
   return 0;
 }
 
+// A headless run answers no permission prompt, so the commands a review runs are allowed up front,
+// and the plugin folder is added so the skill can read its own reference files.
+const ALLOWED = ["gh", "git", "spp", "uv", "node", "npm", "npx"].map((c) => `Bash(${c} *)`);
+
+// The arguments of one `claude -p` review run.
+export function claudeArgs(prompt: string, model: string, pluginRoot: string): string[] {
+  return [
+    "-p", prompt, "--model", model, "--output-format", "stream-json", "--verbose", "--permission-prompts", "none",
+    "--plugin-dir", pluginRoot, "--add-dir", pluginRoot, "--allowedTools", ...ALLOWED,
+  ];
+}
+
 // The real runner: a throwaway worktree of the clone at the case's head, one `claude -p` run in it.
-const defaultRunner: Runner = ({ prompt, env, ferro, head }) => {
+const defaultRunner: Runner = ({ prompt, env, ferro, head, model: reviewer }) => {
   const dir = mkdtempSync(join(tmpdir(), "gold-"));
   const tree = join(dir, "case");
   execFileSync("git", ["-C", ferro, "worktree", "add", "--detach", tree, head], { stdio: "ignore" });
   try {
     const r = spawnSync(
       "claude",
-      ["-p", prompt, "--output-format", "stream-json", "--verbose", "--permission-prompts", "none", "--plugin-dir", root],
+      claudeArgs(prompt, reviewer, root),
       { cwd: tree, env: { ...process.env, ...env }, encoding: "utf8", maxBuffer: 1024 * 1024 * 1024 },
     );
     if (r.status !== 0) throw new Error(`claude exited ${r.status}`);
