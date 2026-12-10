@@ -1,4 +1,4 @@
-`spp findings merge <file...> [--json] [--verdict <round> ...] [--verified <file>] [--fix-diff <file>]` merges the review panel's Persona findings. Each
+`spp findings merge <file...> [--json] [--verdict <round> ...] [--verified <file> | --race <file>] [--fix-diff <file>]` merges the review panel's Persona findings. Each
 file is one [PersonaFindings](#personafindings). Findings under 80 confidence are dropped. The rest merge in two passes per file:
 findings whose titles match once case and punctuation are ignored, less than 5 lines from the first of them, form a title cluster; then title
 clusters whose first lines are less than 5 lines from the first line of the group they join fold into one finding
@@ -22,6 +22,19 @@ and a line on stderr says whether it was recorded. Each merge with `--fix-diff` 
 `implement-issue` step `fix round`, which is what the fix-regression rate is counted over. The run is named by the
 patch's content, `fix diff <hash>` (the first 12 hex characters of its SHA-256), after `pull request <N>` when the
 patch sits in the panel's `spp-panel-<N>` folder, so merging the same round again records no second run. stdout, the `--json` shape and the exit code do not change.
+`--race <file>` puts a raced gate's two reviews in one list. The positional files are today's review (the Personas'
+files, or one file with `"persona": "review"` written from the review comment's finding lines). `<file>` is
+`review-next`'s side: the `--json` output of `spp findings merge` over its own findings, with `--verified` when its
+Verify pass ran; only its `findings` key is read, and each entry needs `id` (`F<n>`), `file`, `line`, `title`,
+`severity` and `body`. Today's findings come first, exactly as without `--race`, each with a `source`. A
+`review-next` finding is shared with a today's finding on the same file whose `line` differs by fewer than 5 and
+whose title carries the same tag; the nearest line takes it, then the lower id. A shared finding is today's with
+`"source": "both"`, `next` naming the `N<n>` ids it took (`N<n>` for that file's `F<n>`) and `verify` copied from
+them, a CONFIRMED one first. A today's finding that took none has `"source": "review"`. Each `review-next` finding
+no today's finding took follows, in the file's order, with its id rewritten `N<n>` and `"source": "review-next"`.
+`counts` gains `source: { review, review-next, both }` over the whole list; `counts.severity`, `counts.persona`,
+the verdict and `--fix-diff` stay today's alone. `--race` needs `--json` and does not take `--verified`. Without
+`--race` no finding has a `source`.
 
 ## Functions
 
@@ -37,15 +50,17 @@ Merges Persona findings files and, with `--verdict`, gives the panel's verdict.
 
 | Parameter | Type | Description |
 | ------ | ------ | ------ |
-| `args` | `string`[] | `merge`, one or more findings files, `--json` for the [PanelFindings](#panelfindings) shape, and for a verdict `--verdict <round>` with `--spec pass\|fail`, `--coherence pass\|fail`, `--verify pass\|fail`, `--checks pass\|fail\|pending\|none` and optionally `--missing name,name` (Personas that never reported). Apart from those, `--fix-diff <file>` records fix regressions as described above, and `--verified <file>` gives the Verify pass's answers, one [Verification](#verification) per line; a finding with no answer counts as it does without `--verified`. |
+| `args` | `string`[] | `merge`, one or more findings files, `--json` for the [PanelFindings](#panelfindings) shape, and for a verdict `--verdict <round>` with `--spec pass\|fail`, `--coherence pass\|fail`, `--verify pass\|fail`, `--checks pass\|fail\|pending\|none` and optionally `--missing name,name` (Personas that never reported). Apart from those, `--fix-diff <file>` records fix regressions as described above, and `--verified <file>` gives the Verify pass's answers, one [Verification](#verification) per line; a finding with no answer counts as it does without `--verified`. With `--json` and no `--verified`, `--race <file>` adds `review-next`'s findings, each finding marked with its `source`. |
 
 #### Returns
 
 `Promise`\<`number`\>
 
-0 when it printed the merged list; 2 on a usage error, with the usage on stderr; 1 when a file cannot be
-  read (the `--fix-diff` patch and the `--verified` answers included), does not hold Persona findings, or holds a
-  bad answer line, with the reason on stderr.
+0 when it printed the merged list; 2 on a usage error (`--race` without `--json` or with `--verified`
+  included), with the usage on stderr; 1 when a file cannot be read (the `--fix-diff` patch, the `--verified`
+  answers and the `--race` file included), does not hold Persona findings, holds a bad answer line, or is a `--race`
+  file with no `findings` list or an entry missing a needed field, with the reason, naming the file, on stderr and
+  nothing on stdout.
 
 #### Example
 
@@ -53,6 +68,7 @@ Merges Persona findings files and, with `--verdict`, gives the panel's verdict.
 spp findings merge correctness.json security.json --json
 spp findings merge *.json --verdict 1 --spec pass --coherence pass --verify pass --checks pass --verified answers.jsonl
 spp findings merge "$ROUND_DIR"/*.json --fix-diff "$PANEL_DIR/fix-2.patch"
+spp findings merge review.json --json --race next-merged.json --verdict 1 --spec pass --coherence pass --verify pass --checks pass
 ```
 
 ## Variables
@@ -66,7 +82,7 @@ const USAGE: string;
 The usage text `spp findings --help` prints.
 
 ```text
-usage: spp findings merge <file...> [--json] [--verified <file>] [--fix-diff <file>]
+usage: spp findings merge <file...> [--json] [--verified <file> | --race <file>] [--fix-diff <file>]
          [--verdict <round> --spec pass|fail --coherence pass|fail --verify pass|fail
           --checks pass|fail|pending|none [--missing name,name]]
 Each file is { "persona": NAME, "findings": [{ file, line, title, severity, confidence, law?, body }] }.
@@ -88,6 +104,12 @@ the file and line. A finding with no answer counts as it does without --verified
 --fix-diff <file> is the patch of the fixes made since the previous round. A merged finding with any of its findings
 on a line it added or changed, and not merged with a finding from a recheck-* file, records a fix-regression Signal; stderr gets one
 "fix-regression <id> recorded" or "fix-regression <id> not recorded: <reason>" line per such finding.
+--race <file> (needs --json, not --verified) adds review-next's findings at a raced gate: <file> is the --json output
+of spp findings merge over review-next's own findings. Today's findings print first, as without --race, each with
+"source": "review", or "both" when a review-next finding on the same file, fewer than 5 lines away and under the same
+title tag, folds into it (the nearest line takes it, then the lower id); a "both" finding gains "next": ["N1", ...]
+and the verify of those findings, a CONFIRMED one first. Each review-next finding left over follows as N<n> (its F<n>)
+with "source": "review-next". counts gains source { review, review-next, both }; the verdict counts today's alone.
 ```
 
 ## Type Aliases
@@ -104,13 +126,14 @@ The panel's findings after the merge: the `--json` shape of `spp findings merge`
 
 | Property | Type | Description |
 | ------ | ------ | ------ |
-| <a id="property-findings"></a> `findings` | [`Merged`](#merged)[] | The merged findings, most severe first, then by file and line; the ids follow this order. |
-| <a id="property-counts"></a> `counts` | `object` | How many merged findings carry each severity, and how many name each Persona; with `--verified`, how many answers confirmed and refuted. |
+| <a id="property-findings"></a> `findings` | [`Merged`](#merged)[] \| [`RacedFinding`](#racedfinding)[] | The merged findings, most severe first, then by file and line; the ids follow this order. With `--race`, each is a [RacedFinding](#racedfinding) and the unshared `review-next` findings follow. |
+| <a id="property-counts"></a> `counts` | `object` | How many merged findings carry each severity, and how many name each Persona (today's findings only); with `--verified`, how many answers confirmed and refuted; with `--race`, how many findings of the whole list each review raised. |
 | `counts.severity` | `Record`\<`string`, `number`\> | - |
 | `counts.persona` | `Record`\<`string`, `number`\> | - |
 | `counts.verify?` | `object` | - |
 | `counts.verify.confirmed` | `number` | - |
 | `counts.verify.refuted` | `number` | - |
+| `counts.source?` | `Record`\<[`Source`](#source), `number`\> | - |
 | <a id="property-verdict"></a> `verdict?` | [`PanelVerdict`](#panelverdict) | The panel's verdict, present only with `--verdict`. |
 
 ***
@@ -219,3 +242,31 @@ type PanelVerdict = "MERGE" | "FIX FIRST" | "HUMAN DECISION";
 The panel's verdict: FIX FIRST when a reading failed, a Persona never reported or a critical finding that is not
 ticket-mandated stands (HUMAN DECISION from round 3 on); else HUMAN DECISION when an important finding stands, the checks are pending or a
 finding is ticket-mandated; else MERGE.
+
+***
+
+### Source
+
+```ts
+type Source = "review" | "review-next" | "both";
+```
+
+Which review raised a finding at a raced gate: today's review, `review-next`, or both.
+
+***
+
+### RacedFinding
+
+```ts
+type RacedFinding = Merged & object;
+```
+
+One finding of the raced list. A today's finding keeps its `F<n>` id; one only `review-next` raised is `N<n>`, `n`
+being its `F<n>` in `review-next`'s own list. `next` names the `N<n>` ids folded into a `both` finding.
+
+#### Type Declaration
+
+| Name | Type |
+| ------ | ------ |
+| `source` | [`Source`](#source) |
+| `next?` | `string`[] |
