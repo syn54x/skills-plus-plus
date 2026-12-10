@@ -4,7 +4,7 @@
 // outcomes and a mode in, the readable text and the trailer's data out. spp/src/commands/race.ts does the GitHub part.
 import { readFileSync } from "node:fs";
 import type { GateOutcomes } from "./commands/wave.ts";
-import { SOURCES, type Severity } from "./findings.ts";
+import { firstOutcome, parseRacedFindings, type Severity } from "./findings.ts";
 import { append, logLines, signalsFile, stateEnv } from "./signals.ts";
 import { encodeTrailer } from "./snapshot.ts";
 
@@ -136,25 +136,19 @@ export function skipRace(repo: string, pr: string): boolean {
 }
 
 /**
- * The findings of a `spp findings merge ... --json --race` file, each with its first outcome: `confirmed` or `refuted`
- * from `verify.answer`, else `raised`. Throws an Error starting with the path when the file cannot be read, is not
- * JSON, has no `findings` list, or holds a finding without a `source` of `review`, `review-next` or `both`.
+ * The findings of a `spp findings merge ... --json --race` file, read by `parseRacedFindings`, each with its first
+ * outcome: `confirmed` or `refuted` from its own `verify.answer`, else `raised`. A shared finding is today's side, so a
+ * review-next answer on it never becomes its outcome. Throws an Error starting with the path when the file cannot be
+ * read, is not JSON, or does not hold a raced list.
  */
 export function readMerged(path: string): NotedFinding[] {
-  const bad = (why: string) => new Error(`${path}: ${why}`);
-  let json: { findings?: unknown };
+  let json: unknown;
   try {
     json = JSON.parse(readFileSync(path, "utf8"));
   } catch (e) {
-    throw bad(e instanceof Error ? e.message : String(e));
+    throw new Error(`${path}: ${e instanceof Error ? e.message : String(e)}`);
   }
-  if (!Array.isArray(json?.findings)) throw bad("no findings list");
-  return (json.findings as Record<string, unknown>[]).map((f) => {
-    if (!SOURCES.includes(f?.source as RaceSource)) throw bad(`finding ${String(f?.id)} has source ${JSON.stringify(f?.source)}, not ${SOURCES.join(", ")}`);
-    const answer = (f.verify as { answer?: unknown } | null | undefined)?.answer;
-    const outcome: RaceOutcome = answer === "CONFIRMED" ? "confirmed" : answer === "REFUTED" ? "refuted" : "raised";
-    return { id: String(f.id), source: f.source as RaceSource, severity: f.severity as Severity, file: String(f.file), line: Number(f.line), title: String(f.title ?? ""), body: String(f.body ?? ""), outcome };
-  });
+  return parseRacedFindings(json, path).map((f) => ({ id: f.id, source: f.source, severity: f.severity, file: f.file, line: f.line, title: f.title, body: f.body, outcome: firstOutcome(f) }));
 }
 
 /** A finding's words: its title, then its body with every fenced block taken out and whitespace runs folded to one space. */

@@ -190,6 +190,8 @@ describe("spp race note, its gates and its errors", () => {
     ["a file that is not JSON", "not json"],
     ["{}", "{}"],
     ["a finding with no source", JSON.stringify({ findings: [{ id: "F1", severity: "minor", file: "a", line: 1, title: "t", body: "b" }] })],
+    ["a finding with no line", JSON.stringify({ findings: [{ id: "F1", source: "review", severity: "minor", file: "a", title: "t", body: "b" }] })],
+    ["a verify.answer of MAYBE", JSON.stringify({ findings: [{ id: "F1", source: "review", severity: "minor", file: "a", line: 1, title: "t", body: "b", verify: { answer: "MAYBE", evidence: "e" } }] })],
   ] as const) {
     test(`note with --merged naming ${name} exits 1 naming the file and notes nothing`, async () => {
       const c = checkout();
@@ -337,7 +339,6 @@ describe("spp race file", () => {
     merged(c, [
       { id: "F1", source: "review", file: "node_modules/@types/node/x.ts", title: "Mark it @internal", body: "Like #12 and @param, see `x` there." },
       { id: "F2", source: "review", title: "`tick` first", body: "Ends with a tick `" },
-      { id: "F3", source: "review", title: "", body: "" },
     ]);
     await race(c, noteArgs());
     const r = await race(c, ["file", PR], AUTO_NEW("acme/app"));

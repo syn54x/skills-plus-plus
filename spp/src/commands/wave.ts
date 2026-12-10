@@ -47,7 +47,7 @@
 import { readFileSync } from "node:fs";
 import { derive, type EpicState, type Ticket } from "../derive.ts";
 import { fetchSnapshot } from "../fetch-snapshot.ts";
-import { SOURCES, type Severity, type Source } from "../findings.ts";
+import { firstOutcome, parseRacedFindings, SOURCES, type Severity, type Source } from "../findings.ts";
 import { runGh } from "../gh.ts";
 import { type Data, flagPairs, guarded, parseBy, parseIssue, print, updateMarker, UsageError } from "../markers.ts";
 import { DEFAULT_WAVE_MAX, inFlight, RUNNING } from "../plan-next.ts";
@@ -95,19 +95,23 @@ export type GateOutcomes = {
   round: number;
   /**
    * An entry is a raced gate's when its findings carry `source`; then each also carries `file` and `line`, and a
-   * `both` finding the `N<n>` ids it took in `next`. `raised` means no verifier answered it and nobody has marked it yet.
+   * `both` finding the `N<n>` ids it took in `next` and, in `nextFindings`, review-next's side of each with that side's
+   * own severity, title, line and outcome. A shared finding's own fields are today's side. `raised` means no verifier
+   * answered it and nobody has marked it yet.
    */
   findings: {
     id: string;
     severity: Severity;
     title: string;
-    outcome: "raised" | "confirmed" | "refuted" | "fixed" | "dismissed";
+    outcome: Outcome;
     source?: Source;
     next?: string[];
     file?: string;
     line?: number;
+    nextFindings?: { id: string; severity: Severity; title: string; outcome: Outcome; line: number }[];
   }[];
 };
+type Outcome = "raised" | "confirmed" | "refuted" | "fixed" | "dismissed";
 type WaveData = { waves: Wave[]; panel: Round[]; outcomes?: GateOutcomes[] };
 
 const T = String.raw`(?:\d+|[\w.-]+/[\w.-]+#\d+|https://github\.com/[\w.-]+/[\w.-]+/issues/\d+)`;
@@ -137,7 +141,8 @@ function render(data: Data): string {
     ]),
     ...d.panel.map((p) => `Panel round ${p.round}${p.pr ? ` on ${p.pr.replace(PULL_URL, "$1#$2")}` : ""}: ${p.verdict} (${p.report ?? "unposted"})`),
     ...(d.outcomes ?? []).map((o) => {
-      const n = (outcome: string) => o.findings.filter((f) => f.outcome === outcome).length;
+      // Outcomes count every side (a shared finding's review-next sides included); sources count the findings.
+      const n = (outcome: string) => o.findings.flatMap((f) => [f, ...(f.nextFindings ?? [])]).filter((f) => f.outcome === outcome).length;
       const raced = o.findings.some((f) => f.source);
       const by = (source: Source) => `${source} ${o.findings.filter((f) => f.source === source).length}`;
       const tally = `${raced ? `raised ${n("raised")}, ` : ""}confirmed ${n("confirmed")}, refuted ${n("refuted")}, fixed ${n("fixed")}, dismissed ${n("dismissed")}`;
@@ -224,16 +229,19 @@ function recordedFindings(path: string): GateOutcomes["findings"] {
     throw bad(e instanceof Error ? e.message : String(e));
   }
   if (!Array.isArray(json?.findings)) throw bad("no findings array");
-  type Entry = { id: string; severity: Severity; title: string; verify?: { answer?: unknown } | null; source?: unknown; next?: string[]; file: string; line: number };
-  const findings = json.findings as Entry[];
-  const raced = findings.some((f) => f.source !== undefined);
-  return findings.flatMap((f) => {
-    if (f.verify == null && !raced) return [];
-    const outcome = f.verify == null ? "raised" : ({ CONFIRMED: "confirmed", REFUTED: "refuted" } as Record<string, "confirmed" | "refuted">)[String(f.verify.answer)];
-    if (!outcome) throw bad(`finding ${f.id} has verify.answer ${JSON.stringify(f.verify?.answer)}, not CONFIRMED or REFUTED`);
-    if (!raced) return [{ id: f.id, severity: f.severity, title: f.title, outcome }];
-    if (!SOURCES.includes(f.source as Source)) throw bad(`finding ${f.id} has source ${JSON.stringify(f.source)}, not ${SOURCES.join(", ")}`);
-    return [{ id: f.id, severity: f.severity, title: f.title, outcome, source: f.source as Source, ...(f.next && { next: f.next }), file: f.file, line: f.line }];
+  // Each side of a shared finding keeps its own outcome: review-next's answer never marks today's finding.
+  if ((json.findings as { source?: unknown }[]).some((f) => f?.source !== undefined)) {
+    return parseRacedFindings(json, path).map((f) => ({
+      id: f.id, severity: f.severity, title: f.title, outcome: firstOutcome(f), source: f.source, ...(f.next && { next: f.next }), file: f.file, line: f.line,
+      ...(f.nextFindings && { nextFindings: f.nextFindings.map((n) => ({ id: n.id, severity: n.severity, title: n.title, outcome: firstOutcome(n), line: n.line })) }),
+    }));
+  }
+  type Entry = { id: string; severity: Severity; title: string; verify?: { answer?: unknown } | null };
+  return (json.findings as Entry[]).flatMap((f) => {
+    if (f.verify == null) return [];
+    const outcome = ({ CONFIRMED: "confirmed", REFUTED: "refuted" } as Record<string, "confirmed" | "refuted">)[String(f.verify.answer)];
+    if (!outcome) throw bad(`finding ${f.id} has verify.answer ${JSON.stringify(f.verify.answer)}, not CONFIRMED or REFUTED`);
+    return [{ id: f.id, severity: f.severity, title: f.title, outcome }];
   });
 }
 
@@ -258,8 +266,12 @@ function outcomesMerger(f: Record<string, string>): (d: WaveData) => void {
     const own = (o: GateOutcomes) => o.gate === gate && o.pr === pr && o.round === round;
     const entry: GateOutcomes = (recorded && { gate, pr, round, findings: recorded }) || list.find(own) || { gate, pr, round, findings: [] };
     for (const s of sets) {
-      // An N<n> is review-next's own finding, or one folded into the shared finding whose next holds it.
-      const found = entry.findings.find((x) => x.id === s.id) ?? entry.findings.find((x) => x.next?.includes(s.id));
+      // An N<n> is review-next's own finding, or its side of a shared finding; an entry recorded before nextFindings
+      // has only `next`, so the shared finding itself answers for it there.
+      const found =
+        entry.findings.find((x) => x.id === s.id) ??
+        entry.findings.flatMap((x) => x.nextFindings ?? []).find((n) => n.id === s.id) ??
+        entry.findings.find((x) => !x.nextFindings && x.next?.includes(s.id));
       if (!found) throw new UsageError(`no finding ${s.id} recorded for ${gate} gate round ${round} on ${pr}`);
       found.outcome = s.outcome;
     }

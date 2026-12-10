@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { mergeFindings, panelVerdict, parsePersonaFindings, type PersonaFindings, type Readings, type Severity } from "../src/findings.ts";
+import { firstOutcome, mergeFindings, panelVerdict, parsePersonaFindings, parseRacedFindings, type PersonaFindings, type Readings, type Severity } from "../src/findings.ts";
 import { runsFile, signalsFile } from "../src/signals.ts";
 import { assertCase, runCase } from "./harness.ts";
 
@@ -303,7 +303,10 @@ describe("--verified", () => {
 // --race: today's findings and review-next's in one list, each marked with the review that raised it.
 describe("--race", () => {
   type Spot = { line: number; file?: string; title?: string; severity?: string; verify?: string };
-  type Raced = { id: string; line: number; source: string; next?: string[]; verify?: { answer: string } };
+  type Raced = {
+    id: string; line: number; severity: string; title: string; body: string; source: string; next?: string[]; verify?: { answer: string };
+    nextFindings?: { id: string; line: number; verify?: { answer: string } }[];
+  };
   const RACE = ["merge", "review.json", "--json", "--race", "next.json"];
   // A case directory: today's findings in review.json, review-next's merged list (ids F1, F2, ...) in next.json.
   function raceDir(today: Spot[], next: Spot[], args = RACE): string {
@@ -344,11 +347,25 @@ describe("--race", () => {
     assert.deepEqual(tie.map((f) => [f.id, f.source, f.next]), [["F1", "both", ["N1"]], ["F2", "review", undefined]]);
   });
 
-  test("two review-next findings on one of today's give one finding naming both, with the CONFIRMED answer", async () => {
+  test("two review-next findings on one of today's give one finding naming both, each keeping its own answer", async () => {
     const found = await race([{ line: 9 }], [{ line: 6, verify: "REFUTED" }, { line: 12, verify: "CONFIRMED" }]);
     assert.equal(found.length, 1);
     assert.deepEqual(found[0].next, ["N1", "N2"]);
-    assert.equal(found[0].verify?.answer, "CONFIRMED");
+    assert.equal(found[0].verify, undefined);
+    assert.deepEqual(found[0].nextFindings?.map((n) => [n.id, n.line, n.verify?.answer]), [["N1", 6, "REFUTED"], ["N2", 12, "CONFIRMED"]]);
+  });
+
+  // #569 F4: a fold kept only today's facts, so a confirmed Critical beside today's Minor vanished from the fix round.
+  test("a CONFIRMED review-next Critical folded into today's Minor keeps its own severity, words and answer beside today's", async () => {
+    const dir = raceDir([{ line: 10, severity: "minor", title: "name is unclear" }], [{ line: 12, severity: "critical", title: "retry drops the write", verify: "CONFIRMED" }]);
+    writeFileSync(join(dir, "args"), [...RACE, "--verdict", "1", "--spec", "pass", "--coherence", "pass", "--verify", "pass", "--checks", "pass"].join("\n") + "\n");
+    const r = await runCase("findings", dir);
+    assert.equal(r.code, 0, r.stderr);
+    const out = r.json as { findings: Raced[]; counts: { severity: unknown }; verdict: string };
+    assert.deepEqual(out.findings.map((f) => [f.id, f.severity, f.title, f.body, f.source, f.next, f.verify]), [["F1", "minor", "name is unclear", "b", "both", ["N1"], undefined]]);
+    assert.deepEqual(out.findings[0].nextFindings, [{ id: "N1", line: 12, severity: "critical", title: "retry drops the write", body: "n", verify: { answer: "CONFIRMED", evidence: "e" } }]);
+    assert.deepEqual(out.counts.severity, { critical: 0, important: 0, minor: 1 });
+    assert.equal(out.verdict, "MERGE"); // today's verdict counts today's findings only
   });
 
   test("--verdict with --race gives the verdict the same call gives without --race", async () => {
@@ -393,6 +410,26 @@ describe("--race", () => {
       assert.equal(r.stdout, "", what);
       assert.match(r.stderr, content === null ? /gone\.json/ : /next\.json/, what);
     }
+  });
+});
+
+// #569 F6: the one reader of the --race output, which spp wave outcomes and spp race note both call.
+describe("parseRacedFindings", () => {
+  const raced = (f: Record<string, unknown>) => ({ id: "F1", file: "a.ts", line: 1, title: "t", severity: "minor", personas: [], body: "b", source: "review", ...f });
+  const side = { id: "N1", line: 3, severity: "critical", title: "u", body: "n", verify: { answer: "REFUTED", evidence: "e" } };
+
+  test("an empty list is no findings, and N ids, next and nextFindings are read with each side's first outcome", () => {
+    assert.deepEqual(parseRacedFindings({ findings: [] }, "m.json"), []);
+    const [both, alone] = parseRacedFindings({ findings: [raced({ source: "both", next: ["N1"], nextFindings: [side] }), raced({ id: "N2", source: "review-next", verify: { answer: "CONFIRMED", evidence: "e" } })] }, "m.json");
+    assert.deepEqual([firstOutcome(both), both.nextFindings?.map(firstOutcome), firstOutcome(alone)], ["raised", ["refuted"], "confirmed"]);
+  });
+
+  test("a bad entry throws an Error that starts with the file", () => {
+    const bad = [
+      raced({ line: undefined }), raced({ severity: undefined }), raced({ source: "panel" }), raced({ id: "X1" }), raced({ verify: { answer: "MAYBE", evidence: "e" } }),
+      raced({ source: "both", next: "N1" }), raced({ source: "both", next: ["N1"], nextFindings: [{ ...side, id: "F1" }] }), raced({ source: "both", next: ["N1"], nextFindings: [{ ...side, severity: "high" }] }),
+    ];
+    for (const f of bad) assert.throws(() => parseRacedFindings({ findings: [f] }, "m.json"), /^Error: m\.json: /, JSON.stringify(f));
   });
 });
 
