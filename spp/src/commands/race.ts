@@ -21,7 +21,8 @@
  *   noted since it was last filed. `spp feedback checkpoint` offers them after the Skill feedback candidates.
  * - `spp race skip <pull request URL>` drops a pull request's Race record for good, so no later round offers it again.
  * - `spp race totals` reads every filed Race record and prints, for the Slice gate and the Main gate, how many there are
- *   and, per review, the findings it raised that were fixed or turned out false alarms, and its cost. It computes no bar.
+ *   and, per review, the findings it raised that were fixed or turned out false alarms, and its cost, once for the
+ *   records of trusted authors and once for everyone's. It computes no bar.
  *
  * @module
  */
@@ -124,11 +125,16 @@ const usage = (sub: string | null, e?: UsageError) => (process.stderr.write((sub
  *
  *   For `totals`: it reads every issue on syn54x/skills-plus-plus (open or closed, whoever opened it, labelled or not)
  *   whose title starts with `Race records: ` and whose body starts with `<!-- spp-race/1 -->`, and on each every comment
- *   (whoever wrote it) that starts with `<!-- spp-race-record -->`, every page of both. Stdout is a `Slice gate: <n> Race
- *   record(s)` block then a `Main gate:` block, each with a `review` line and a `review-next` line reading `fixed <n>,
- *   false alarms <n>, cost <n> tokens, <m> minutes`. A finding counts as fixed when its outcome is `fixed` and as a
- *   false alarm when it is `refuted` or `dismissed`, for the review that raised it (both, when its source is `both`);
- *   `raised` and `confirmed` count as neither. Cost sums what the gate's records recorded, a `null` left out and
+ *   (whoever wrote it) that starts with `<!-- spp-race-record -->`, every page of both. One author's comments with the
+ *   same record `key` count once, the latest winning, so a pull request filed on two issues is not summed twice. Every
+ *   author's records count, and those whose author is the gh user or an OWNER, MEMBER or COLLABORATOR are also
+ *   totalled apart (ADR 0009's exception for Race records). Stdout is a `Slice gate: <n> Race record(s), <t> from
+ *   trusted authors` block then a `Main gate:` block, each with two `review` lines and two `review-next` lines reading
+ *   `fixed <n>, false alarms <n>, cost <n> tokens, <m> minutes`, the first ending ` (trusted authors)` and the second `
+ *   (everyone)`, then one line saying what the columns hold. A finding counts as fixed when its outcome is `fixed` and
+ *   as a false alarm when it is `refuted` or `dismissed`, for the review that raised it (both, when its source is
+ *   `both`); `raised` and `confirmed` count as neither. A finding only `review` raised has no verifier, so its false
+ *   alarms are the ones a person dismissed, while `review-next`'s also hold those its verifier refuted. Cost sums what the gate's records recorded, a `null` left out and
  *   counted as ` (<n> not recorded)` after the unit. No rate, ratio or verdict is printed and the exit code never
  *   depends on the numbers. A record comment that does not decode to a record of format 1 with a gate of `slice` or
  *   `main` is left out of every sum and adds one `spp race totals: skipped <n> unreadable Race records` line on stderr,
@@ -213,13 +219,21 @@ function readable(data: unknown): data is RaceRecord {
   );
 }
 
-const gateLine = (name: string, n: number) => `${name} gate: ${n} Race record${n === 1 ? "" : "s"}`;
+const plural = (n: number) => `${n} Race record${n === 1 ? "" : "s"}`;
 const unit = (missing: number, text: string) => `${text}${missing ? ` (${missing} not recorded)` : ""}`;
+const sumsLine = (review: string, s: Sums, who: string) =>
+  `  ${review}: fixed ${s.fixed}, false alarms ${s.falseAlarms}, cost ${unit(s.tokensMissing, `${s.tokens} tokens`)}, ${unit(s.minutesMissing, `${s.minutes.toFixed(1)} minutes`)} (${who})\n`;
+
+/** What the totals' columns hold, printed under them, because a false alarm is not measured alike for both reviews. */
+const COLUMNS =
+  "Fixed: the author fixed the finding. False alarms: refuted by a verifier or dismissed by a person; a finding only review raised has no verifier, so for review this is the dismissals alone.\n";
 
 // Reads and prints only, so it is not gated. Race record issues are found by title prefix and body marker, never by
-// label, and read whoever wrote them (ADR 0009 limits what spp acts on, and this acts on nothing).
+// label. Every author's records count, and those the gh user or an OWNER, MEMBER or COLLABORATOR wrote are also
+// totalled apart (ADR 0009's exception for Race records). One author keeps one record per key, the latest comment
+// winning, so a pull request filed on two issues (a closed one, or one under each mode's repo key) counts once.
 async function totals(): Promise<number> {
-  const records: RaceRecord[] = [];
+  const latest = new Map<string, { data: RaceRecord; at: string; trusted: boolean }>();
   let skipped = 0;
   try {
     const q = `"${raceIssueTitle("")}" in:title repo:${FEEDBACK_REPO} is:issue`;
@@ -227,29 +241,34 @@ async function totals(): Promise<number> {
     for (const l of found.split("\n").filter(Boolean)) {
       const [number, title, body] = JSON.parse(l) as [number, string, string | null];
       if (!title.startsWith(raceIssueTitle("")) || (body ?? "").split("\n")[0].trimEnd() !== RACE_ISSUE_MARKER) continue;
-      const out = await runGh(["api", `repos/${FEEDBACK_REPO}/issues/${number}/comments`, "--paginate", "--jq", ".[] | [.body] | @json"]);
+      const out = await runGh(["api", `repos/${FEEDBACK_REPO}/issues/${number}/comments`, "--paginate", "--jq", ".[] | [.body, .user.login, .author_association, .updated_at] | @json"]);
       for (const c of out.split("\n").filter(Boolean)) {
-        const [text] = JSON.parse(c) as [string];
+        const [text, login, association, at] = JSON.parse(c) as [string, string | null, string, string];
         if (text.split("\n")[0].trimEnd() !== RACE_MARKER) continue;
         const data = readTrailer(text) as RaceRecord | null;
-        if (readable(data)) records.push(data);
-        else skipped++;
+        if (!readable(data)) {
+          skipped++;
+          continue;
+        }
+        // A record with no string key cannot be matched to another, so it stands alone.
+        const id = typeof data.key === "string" ? `${login}\n${data.key}` : `${latest.size}\n`;
+        const seen = latest.get(id);
+        if (!seen || at >= seen.at) latest.set(id, { data, at, trusted: await trusted(login, association) });
       }
     }
   } catch (e) {
     if (e instanceof GhError) return fail("totals", e.message);
     throw e;
   }
-  const t = raceTotals(records);
+  const records = [...latest.values()];
+  const all = raceTotals(records.map((r) => r.data));
+  const mine = raceTotals(records.filter((r) => r.trusted).map((r) => r.data));
   let out = "";
   for (const [name, gate] of [["Slice", "slice"], ["Main", "main"]] as const) {
-    out += gateLine(name, t[gate].records) + "\n";
-    for (const review of REVIEWS) {
-      const s = t[gate][review];
-      out += `  ${review}: fixed ${s.fixed}, false alarms ${s.falseAlarms}, cost ${unit(s.tokensMissing, `${s.tokens} tokens`)}, ${unit(s.minutesMissing, `${s.minutes.toFixed(1)} minutes`)}\n`;
-    }
+    out += `${name} gate: ${plural(all[gate].records)}, ${mine[gate].records} from trusted authors\n`;
+    for (const review of REVIEWS) out += sumsLine(review, mine[gate][review], "trusted authors") + sumsLine(review, all[gate][review], "everyone");
   }
-  process.stdout.write(out);
+  process.stdout.write(out + COLUMNS);
   if (skipped) process.stderr.write(`spp race totals: skipped ${skipped} unreadable Race records\n`);
   return 0;
 }

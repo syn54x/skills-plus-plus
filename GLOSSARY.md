@@ -124,7 +124,7 @@ Returning a **Sub-issue** to a person or a queue: a worker stopping without a pu
 _Avoid_: escalation (a grilling term), unclaim (only the mark half)
 
 **Marker comment**:
-An issue comment spp owns, found by the hidden marker on its first line and rewritten in place: the progress comment on a **Sub-issue**, the plan and wave comments on an **Epic**. The lines above are for people; the base64 data trailer on its last line is what `spp` reads back, and only from the gh user or an author GitHub marks OWNER, MEMBER or COLLABORATOR.
+An issue comment spp owns, found by the hidden marker on its first line and rewritten in place: the progress comment on a **Sub-issue**, the plan and wave comments on an **Epic**. The lines above are for people; the base64 data trailer on its last line is what `spp` reads back, and only from the gh user or an author GitHub marks OWNER, MEMBER or COLLABORATOR (save that `spp race totals` also counts every author's **Race records**, beside the trusted figures, as ADR 0009 records).
 _Avoid_: status comment, sticky comment
 
 **Note**:
