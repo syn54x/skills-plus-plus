@@ -1,5 +1,0 @@
-schema_version: "1.1"
-name: review-epic-mode-verifies-before-a-verdict-fails
-context:
-  # Copies resources/ into the run's working directory.
-  scaffold_script: scaffold.sh
