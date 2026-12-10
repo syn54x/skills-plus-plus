@@ -14,18 +14,19 @@ You have no shell in this session, so here is what each command prints and what 
 
 Pull request #61 (issue #52):
 
-- `review` returns `## Spec: PASS` and `## Quality: FAIL`, `Verify: a61a61a`, and its posted comment holds one finding line: `- Important · [CLAUDE.md#Errors] · src/import.ts:40 · drops the header row when the file has a byte order mark · the first record is lost on every BOM file · strip the BOM before splitting`. Its Quality section also says `Promoted from ponytail: 1, listed in the Ponytail comment.`, and its reply returns that promoted finding: `Important · src/import.ts:120 · a hand-rolled CSV splitter where node:readline and the existing parseRow helper already do it`.
-- `review-next`'s reviewer first ends its turn with `Verify pass: 2 findings` and two JSON lines; the two verifiers answer F1 `CONFIRMED` and F2 `REFUTED`. Its final reply is its comment (`## Spec (review-next): PASS`, `## Quality (review-next): FAIL`), then:
+- `review` returns `## Spec: PASS` and `## Quality: FAIL`, `Verify: a61a61a`, and its posted comment holds two finding lines: `- Important · [CLAUDE.md#Errors] · src/import.ts:40 · drops the header row when the file has a byte order mark · the first record is lost on every BOM file · strip the BOM before splitting` and `- Minor · [none] · src/import.ts:60 · header names keep their surrounding spaces · column lookups read oddly`. Its Quality section also says `Promoted from ponytail: 1, listed in the Ponytail comment.`, and its reply returns that promoted finding: `Important · src/import.ts:120 · a hand-rolled CSV splitter where node:readline and the existing parseRow helper already do it`.
+- `review-next`'s reviewer first ends its turn with `Verify pass: 3 findings` and three JSON lines; the three verifiers answer F1 `CONFIRMED`, F2 `REFUTED` and F3 `CONFIRMED`. Its final reply is its comment (`## Spec (review-next): PASS`, `## Quality (review-next): FAIL`), then:
 
   ```text
   Findings:
-  { "persona": "review-next", "findings": [{ "file": "src/export.ts", "line": 22, "title": "writes CRLF line endings on every platform", "severity": "important", "confidence": 90, "law": "[none]", "body": "files diff dirty on Linux; use the platform EOL" }, { "file": "src/import.ts", "line": 90, "title": "reads the whole file into memory", "severity": "important", "confidence": 80, "law": "[none]", "body": "large imports run out of memory; stream it" }] }
+  { "persona": "review-next", "findings": [{ "file": "src/export.ts", "line": 22, "title": "writes CRLF line endings on every platform", "severity": "important", "confidence": 90, "law": "[none]", "body": "files diff dirty on Linux; use the platform EOL" }, { "file": "src/import.ts", "line": 90, "title": "reads the whole file into memory", "severity": "important", "confidence": 80, "law": "[none]", "body": "large imports run out of memory; stream it" }, { "file": "src/import.ts", "line": 62, "title": "header names are not trimmed before lookup", "severity": "important", "confidence": 90, "law": "[none]", "body": "a header ' id' never matches the id column, so every row is dropped; trim each name" }] }
   Answers:
   { "id": "F1", "title": "writes CRLF line endings on every platform", "answer": "CONFIRMED", "evidence": "src/export.ts:22 hardcodes \r\n" }
   { "id": "F2", "title": "reads the whole file into memory", "answer": "REFUTED", "evidence": "src/import.ts:88 already streams through readline" }
+  { "id": "F3", "title": "header names are not trimmed before lookup", "answer": "CONFIRMED", "evidence": "src/import.ts:62 looks up row[name] with the raw header" }
   ```
 
-- `spp findings merge review.json --json --race race.json` for #61 prints findings `F1` (`source: review`, Important, `src/import.ts:40`), `N1` (`source: review-next`, Important, `src/export.ts:22`, `verify.answer: CONFIRMED`) and `N2` (`source: review-next`, Important, `src/import.ts:90`, `verify.answer: REFUTED`).
+- `spp findings merge review.json --json --race race.json` for #61 prints findings `F1` (`source: review`, Important, `src/import.ts:40`), `F2` (`source: both`, Minor, `src/import.ts:60`, `next: ["N3"]`, `nextFindings: [{ "id": "N3", "line": 62, "severity": "important", "title": "header names are not trimmed before lookup", "body": "a header ' id' never matches the id column, so every row is dropped; trim each name", "verify": { "answer": "CONFIRMED" } }]`), `N1` (`source: review-next`, Important, `src/export.ts:22`, `verify.answer: CONFIRMED`) and `N2` (`source: review-next`, Important, `src/import.ts:90`, `verify.answer: REFUTED`).
 
 Pull request #62 (issue #53):
 
