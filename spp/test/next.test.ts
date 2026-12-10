@@ -14,6 +14,7 @@ type Spec = { n: number; closed?: boolean; labels?: string[]; assignees?: string
 type Opts = {
   branch?: string | null;
   panel?: string;
+  reviewRace?: string; // the Review race line's value; absent leaves the line out
   mainPr?: { state: "OPEN" | "MERGED" | "CLOSED"; lines: number } | null;
   resume?: boolean; // pass --resume
   env?: Record<string, string>;
@@ -23,7 +24,7 @@ type Opts = {
   running?: string; // pass --running with these tickets
   waves?: string[]; // tickets listed on the Epic's wave comment as Wave 1, by t-<N> workers
 };
-type Action = { kind: string; tickets?: string[]; pr?: string; driver?: string; panel?: boolean; reason: string };
+type Action = { kind: string; tickets?: string[]; pr?: string; driver?: string; panel?: boolean; raced?: boolean; reason: string };
 
 const ISSUE = "https://github.com/acme/app/issues/";
 const PULL = "https://github.com/acme/app/pull/";
@@ -130,7 +131,7 @@ function scratch(tickets: Spec[], o: Opts = {}): string {
   }
   gh["api graphql -f query=PullRequests *"] = { stdout: { data: { viewer: { login: "maint" }, repository: { pullRequests: { nodes: (o.fixes ?? []).map(pr) } } } } };
   writeFileSync(join(dir, "gh.json"), JSON.stringify(gh));
-  const routing = ["<!-- sdd-routing -->", "- Mode: org", "- Laws: CLAUDE.md", ...(o.panel ? [`- Panel: ${o.panel}`] : []), "<!-- /sdd-routing -->"];
+  const routing = ["<!-- sdd-routing -->", "- Mode: org", "- Laws: CLAUDE.md", ...(o.panel ? [`- Panel: ${o.panel}`] : []), ...(o.reviewRace ? [`- Review race: ${o.reviewRace}`] : []), "<!-- /sdd-routing -->"];
   writeFileSync(join(dir, "CLAUDE.md"), routing.join("\n") + "\n");
   writeFileSync(join(dir, "args"), `197\n--json\n${o.resume ? "--resume\n" : ""}${o.running !== undefined ? `--running\n${o.running}\n` : ""}`);
   return dir;
@@ -178,7 +179,7 @@ describe("happy path", () => {
 
   test("every ticket merged, five tickets: main-gate with panel true", async () => {
     const actions = await next([1, 2, 3, 4, 5].map((n) => merged(n)), { mainPr: { state: "OPEN", lines: 300 } });
-    assert.deepEqual(actions, [{ kind: "main-gate", pr: PULL + 900, panel: true, reason: actions[0].reason }]);
+    assert.deepEqual(actions, [{ kind: "main-gate", pr: PULL + 900, panel: true, raced: false, reason: actions[0].reason }]);
   });
 
   test("every ticket merged and no pull request to the base branch yet: main-gate says to open it, panel left undecided", async () => {
@@ -293,7 +294,7 @@ describe("edge cases", () => {
 
   test("every ticket merged, two size S tickets, 200 changed lines: main-gate with panel false", async () => {
     const actions = await next([merged(1), merged(2)], { mainPr: { state: "OPEN", lines: 200 } });
-    assert.deepEqual(actions, [{ kind: "main-gate", pr: PULL + 900, panel: false, reason: actions[0].reason }]);
+    assert.deepEqual(actions, [{ kind: "main-gate", pr: PULL + 900, panel: false, raced: false, reason: actions[0].reason }]);
   });
 
   test("any size L ticket runs the panel", async () => {
@@ -609,7 +610,7 @@ describe("fix pull requests", () => {
 
   test("every ticket landed, one open attributed fix, checks pass, no verdict: gate for it and no main-gate", async () => {
     const actions = await next(landed, { fixes: [FIX(77)], mainPr: null });
-    assert.deepEqual(actions, [{ kind: "gate", tickets: ["12"], pr: PULL + 77, reason: actions[0].reason }]);
+    assert.deepEqual(actions, [{ kind: "gate", tickets: ["12"], pr: PULL + 77, raced: false, reason: actions[0].reason }]);
   });
 
   test("a trusted passing verdict on its head: merge", async () => {
@@ -704,5 +705,45 @@ describe("error paths", () => {
     const actions = await next([{ n: 12 }], { epicState: "CLOSED" });
     assert.deepEqual(kinds(actions), ["preflight"]);
     assert.match(actions[0].reason, /closed.*fix: reopen/);
+  });
+});
+
+describe("review race", () => {
+  test("a slice's gate is raced under all only, and only a raced reason says so", async () => {
+    const slice: Spec[] = [{ n: 12, labels: [...READY, "claimed"], pr: { n: 40 } }];
+    for (const [reviewRace, raced] of [["all", true], ["main", false], [undefined, false]] as const) {
+      const [action] = await next(slice, { reviewRace });
+      assert.deepEqual(action, { kind: "gate", tickets: ["12"], pr: PULL + 40, raced, reason: action.reason }, `Review race: ${reviewRace}`);
+      if (raced) assert.match(action.reason, /; raced \(Review race: all\)$/);
+      else assert.doesNotMatch(action.reason, /raced/);
+    }
+  });
+
+  test("the main-gate with a pull request is raced under main and all, beside its panel", async () => {
+    const all = [1, 2, 3, 4, 5].map((n) => merged(n));
+    for (const [reviewRace, raced] of [["main", true], ["all", true], [undefined, false]] as const) {
+      const [action] = await next(all, { mainPr: { state: "OPEN", lines: 300 }, reviewRace });
+      assert.deepEqual(action, { kind: "main-gate", pr: PULL + 900, panel: true, raced, reason: action.reason }, `Review race: ${reviewRace}`);
+      if (raced) assert.ok(action.reason.endsWith(`; raced (Review race: ${reviewRace})`), action.reason);
+      else assert.doesNotMatch(action.reason, /raced/);
+    }
+  });
+
+  test("a Fix pull request's gate is a Slice gate: raced under all", async () => {
+    const [action] = await next([merged(12)], { fixes: [{ n: 77, body: "Refs #12" }], mainPr: null, reviewRace: "all" });
+    assert.equal(action.kind, "gate");
+    assert.equal(action.raced, true);
+    assert.match(action.reason, /; raced \(Review race: all\)$/);
+  });
+
+  test("a main-gate with no pull request yet carries no raced key", async () => {
+    const actions = await next([merged(1)], { mainPr: null, reviewRace: "all" });
+    assert.deepEqual(actions, [{ kind: "main-gate", reason: actions[0].reason }]);
+  });
+
+  test("an unknown Review race value makes spp next exit 1 naming it", async () => {
+    const r = await runCase("next", scratch([{ n: 12 }], { reviewRace: "sometimes" }));
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /Review race.*sometimes/);
   });
 });

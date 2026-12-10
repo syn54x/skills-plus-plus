@@ -12,5 +12,6 @@
     "sizeL": true,
     "lines": 1000
   },
-  "selfImprovement": "Off"
+  "selfImprovement": "Off",
+  "reviewRace": "off"
 }

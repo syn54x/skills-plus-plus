@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseRouting } from "../src/routing.ts";
-import { assertCase } from "./harness.ts";
+import { assertCase, runCase } from "./harness.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = (name: string) => join(here, "fixtures", "preflight", name);
@@ -98,6 +100,29 @@ describe("edge cases", () => {
     assert.equal(parseRouting(block("- Mode: org", "- Merge: rebase")).merge, "rebase");
     assert.equal("merge" in parseRouting(block("- Mode: org")), false);
     assert.throws(() => parseRouting(block("- Mode: org", "- Merge: octopus")), /Merge.*octopus/);
+  });
+
+  test("a Review race line reads main, all or off, and no line reads as off", () => {
+    assert.equal(parseRouting(block("- Mode: org", "- Review race: main")).reviewRace, "main");
+    assert.equal(parseRouting(block("- Mode: org", "- Review race: all")).reviewRace, "all");
+    assert.equal(parseRouting(block("- Mode: org", "- Review race: off")).reviewRace, "off");
+    assert.equal(parseRouting(block("- Mode: org")).reviewRace, "off");
+  });
+
+  test("an unknown Review race value is an error naming it, not a silent default", () => {
+    assert.throws(() => parseRouting(block("- Mode: org", "- Review race: sometimes")), /Review race.*sometimes/);
+    assert.throws(() => parseRouting(block("- Mode: org", "- Review race: Main")), /Review race.*Main/);
+    assert.throws(() => parseRouting(block("- Mode: org", "- Review race:")), /Review race/);
+  });
+
+  test("spp preflight on a Routing block with Review race: sometimes exits 1 naming the line and the value", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "spp-preflight-"));
+    cpSync(fixture("ok-json"), dir, { recursive: true });
+    const claude = join(dir, "CLAUDE.md");
+    writeFileSync(claude, readFileSync(claude, "utf8").replace("- Mode: org", "- Mode: org\n- Review race: sometimes"));
+    const r = await runCase("preflight", dir);
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /Review race.*sometimes/);
   });
 
   test("text without the block is an error", () => {

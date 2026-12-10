@@ -28,6 +28,8 @@ const answers = { mode: "org", sizes: "`size:S/M/L` labels", selfImprovement: "O
 
 // What a run does to an optional line: drop it when there is nothing to put in it.
 const without = (text: string, field: string) => text.replace(new RegExp(`^- ${field}:.*\\n`, "m"), "");
+// The template filled, with the Review race line left out, as a run does unless the person asks to join a race.
+const raceless = (values: Record<string, string>) => without(fill(values), "Review race");
 
 describe("the Routing block template", () => {
   test("is found in BLOCKS.md between the markers", () => {
@@ -35,44 +37,51 @@ describe("the Routing block template", () => {
   });
 
   test("without a Panel line parses with Mode, Sizes, Laws and the default thresholds", () => {
-    const text = without(without(fill({ ...answers, panel: "", merge: "" }), "Panel"), "Merge");
+    const text = without(without(raceless({ ...answers, panel: "", merge: "", reviewRace: "" }), "Panel"), "Merge");
     assert.deepEqual(parseRouting(text), {
       mode: "org",
       sizes: "`size:S/M/L` labels",
       laws: ["CLAUDE.md", "GLOSSARY.md", "docs/adr/"],
       panel: { tickets: 4, sizeL: true, lines: 1000 },
       selfImprovement: "Off",
+      reviewRace: "off",
     });
   });
 
   test("reads back each Self-improvement mode the template is filled with", () => {
     for (const selfImprovement of ["Full Detail", "Off", "Anonymous"] as const) {
-      const text = without(without(fill({ ...answers, selfImprovement, panel: "", merge: "" }), "Panel"), "Merge");
+      const text = without(without(raceless({ ...answers, selfImprovement, panel: "", merge: "", reviewRace: "" }), "Panel"), "Merge");
       assert.equal(parseRouting(text).selfImprovement, selfImprovement);
     }
   });
 
   test("a slot the test map lacks, such as the old feedback, fails the fill naming the slot", () => {
     const { selfImprovement, ...old } = answers;
-    assert.throws(() => fill({ ...old, feedback: "off", panel: "", merge: "" }), /\{\{selfImprovement\}\} has no value/);
+    assert.throws(() => fill({ ...old, feedback: "off", panel: "", merge: "", reviewRace: "" }), /\{\{selfImprovement\}\} has no value/);
   });
 
   test("with a Panel line parses the override", () => {
-    const routing = parseRouting(without(fill({ ...answers, mode: "labels-only", panel: "tickets>=6, size:L, lines>=1500", merge: "" }), "Merge"));
+    const routing = parseRouting(without(raceless({ ...answers, mode: "labels-only", panel: "tickets>=6, size:L, lines>=1500", merge: "", reviewRace: "" }), "Merge"));
     assert.equal(routing.mode, "labels-only");
     assert.deepEqual(routing.panel, { tickets: 6, sizeL: true, lines: 1500 });
+  });
+
+  test("filled with Review race main parses to main, and with the line dropped to off", () => {
+    const filled = without(without(fill({ ...answers, panel: "", merge: "", reviewRace: "main" }), "Panel"), "Merge");
+    assert.equal(parseRouting(filled).reviewRace, "main");
+    assert.equal(parseRouting(without(filled, "Review race")).reviewRace, "off");
   });
 });
 
 describe("a block that already holds a Merge line", () => {
-  const existing = without(fill({ ...answers, panel: "", merge: "rebase" }), "Panel");
+  const existing = without(raceless({ ...answers, panel: "", merge: "rebase", reviewRace: "" }), "Panel");
 
   test("keeps its Merge method when parsed, so a re-run has nothing to change", () => {
     assert.equal(parseRouting(existing).merge, "rebase");
   });
 
   test("a block with no Merge line leaves it unset", () => {
-    assert.equal(parseRouting(without(without(fill({ ...answers, panel: "", merge: "" }), "Panel"), "Merge")).merge, undefined);
+    assert.equal(parseRouting(without(without(raceless({ ...answers, panel: "", merge: "", reviewRace: "" }), "Panel"), "Merge")).merge, undefined);
   });
 
   test("every field parseRouting reads has a line in the template", () => {
@@ -88,7 +97,7 @@ describe("a block that already holds a Merge line", () => {
     const rows = [...read("BLOCKS.md").matchAll(/^\| `(\w+)` \| (Off|Anonymous|Full Detail) \|$/gm)];
     assert.deepEqual(rows.map((m) => m[1]), ["off", "counts", "detailed", "attributed"]);
     for (const [, old, mode] of rows) {
-      const text = without(without(without(fill({ ...answers, panel: "", merge: "" }), "Panel"), "Merge"), "Self-improvement mode").replace("- Laws:", `- Upstream feedback: ${old}\n- Laws:`);
+      const text = without(without(without(raceless({ ...answers, panel: "", merge: "", reviewRace: "" }), "Panel"), "Merge"), "Self-improvement mode").replace("- Laws:", `- Upstream feedback: ${old}\n- Laws:`);
       assert.equal(parseRouting(text).selfImprovement, mode, `Upstream feedback: ${old}`);
     }
   });
