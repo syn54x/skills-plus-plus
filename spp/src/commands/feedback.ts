@@ -34,6 +34,7 @@ import { CHANGES, FEEDBACK_REPO, issueBody, issueTitle, previewHash, repoKey, TA
 import { GhError, runGh } from "../gh.ts";
 import { find, flagPairs, ownMarkerBody, parseIssue, readTrailer, UsageError, viewerLogin, writeOwnMarker } from "../markers.ts";
 import { currentRepo } from "../notes.ts";
+import { pendingRaces } from "../race.ts";
 import { lowerMode, readSelfImprovementMode, type SelfImprovementMode, selfImprovementModeOf } from "../routing.ts";
 import { TRUSTED_ASSOCIATIONS, trustedAuthor } from "../snapshot.ts";
 import { candidate, type FeedbackCandidate, notCollecting, pendingCandidates, readDecisions, recordDecision, runCounts } from "../signals.ts";
@@ -65,8 +66,19 @@ Draft \`--note\` and \`--change\` from evidence only: a count, or the moment a s
 Run this between steps, never in the middle of one, and never from a worker.
 `;
 
+/** The steps `spp feedback checkpoint` prints after the pending Race records, for the agent at the checkpoint. */
+export const RACE_CHECKPOINT_STEPS = `For each Race record, run \`spp race file <pull request URL>\`. Its exit says what to do next:
+- 0: filed. Tell the person its last line.
+- 3: a preview. Show it whole and ask: file, skip or later. File: run the same command again with \`--confirm <hash>\`. Skip: run \`spp race skip <pull request URL>\`. Later: do nothing; it is offered at the next checkpoint.
+- 2: the outbound check blocked it. Show the person the lines it printed and ask: skip or later.
+- 1: tell the person the reason it printed and go on.
+Run this between steps, never in the middle of one, and never from a worker.
+`;
+
 // One candidate as `spp feedback pending` prints it, and the checkpoint after it.
 const pendingLine = (c: FeedbackCandidate) => `${c.fingerprint} ${c.count} ${c.skill} ${c.step} ${c.category}\n`;
+// One Race record as `spp race pending` prints it.
+const raceLine = (r: { pr: string; gate: string; epic: string }) => `${r.pr} ${r.gate} ${r.epic}\n`;
 
 const fail = (sub: string, message: string) => (process.stderr.write(`spp feedback ${sub}: ${message}\n`), 1);
 const usage = (sub: string, e: UsageError) => (process.stderr.write((e.message ? `spp feedback ${sub}: ${e.message}\n` : "") + USAGE), 1);
@@ -173,8 +185,11 @@ function checkpoint(): number {
     if (notCollecting()) return 0;
     const repo = currentRepo();
     const candidates = pendingCandidates(repo);
-    if (!candidates.length) return 0;
-    process.stdout.write(`spp: ${candidates.length} Skill feedback candidates pending for ${repo}:\n${candidates.map(pendingLine).join("")}\n${CHECKPOINT_STEPS}`);
+    const races = pendingRaces(repo);
+    const blocks = [];
+    if (candidates.length) blocks.push(`spp: ${candidates.length} Skill feedback candidates pending for ${repo}:\n${candidates.map(pendingLine).join("")}\n${CHECKPOINT_STEPS}`);
+    if (races.length) blocks.push(`spp: ${races.length} Race records pending for ${repo}:\n${races.map(raceLine).join("")}\n${RACE_CHECKPOINT_STEPS}`);
+    process.stdout.write(blocks.join("\n"));
   } catch (e) {
     process.stderr.write(`spp feedback checkpoint: ${e instanceof Error ? e.message : String(e)}\n`);
   }

@@ -33,12 +33,14 @@ import {
   type Cost,
   lastIssue,
   notesFor,
+  pendingRaces,
   RACE_ISSUE_MARKER,
   RACE_LABEL,
   RACE_MARKER,
   raceIssueBody,
   raceIssueTitle,
   readMerged,
+  skipRace,
   writeMark,
   writeNote,
 } from "../race.ts";
@@ -56,6 +58,8 @@ export const USAGE = `usage: spp race note <epic> --gate slice|main --pr <pull r
                      --review-verdict <verdict> --next-verdict <verdict>
                      [--review-tokens <n>] [--review-minutes <m>] [--next-tokens <n>] [--next-minutes <m>]
        spp race file <pull request URL> [--confirm <hash>]
+       spp race pending
+       spp race skip <pull request URL>
 <verdict> is name=value[,name=value...]: spec, coherence and quality each pass or fail, panel MERGE, "FIX FIRST" or "HUMAN DECISION".
 `;
 
@@ -113,7 +117,28 @@ export async function run(args: string[]): Promise<number> {
   const [sub, ...rest] = args;
   if (sub === "note") return note(rest);
   if (sub === "file") return file(rest);
+  if (sub === "pending" && !rest.length) return pending();
+  if (sub === "skip" && rest.length === 1) return skip(rest[0]);
   return usage(null);
+}
+
+// Reads only the local race log, so it runs anywhere.
+function pending(): number {
+  let repo: string;
+  try {
+    repo = currentRepo();
+  } catch (e) {
+    return fail("pending", e instanceof Error ? e.message : String(e));
+  }
+  for (const r of pendingRaces(repo)) process.stdout.write(`${r.pr} ${r.gate} ${r.epic}\n`);
+  return 0;
+}
+
+// Posts nothing, so it is not gated.
+function skip(pr: string): number {
+  if (!skipRace(currentRepo(), pr)) return fail("skip", `no Race record noted for ${pr}`);
+  process.stdout.write(`skipped ${pr}\n`);
+  return 0;
 }
 
 function parseVerdict(flag: string, value: string): string {

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
 import { passDecision } from "../src/attended.ts";
 import { notesFile } from "../src/notes-log.ts";
-import { CHECKPOINT_STEPS } from "../src/commands/feedback.ts";
+import { CHECKPOINT_STEPS, RACE_CHECKPOINT_STEPS } from "../src/commands/feedback.ts";
 import { fingerprint, signalsFile, type Signal } from "../src/signals.ts";
 import { runCase } from "./harness.ts";
 
@@ -44,7 +44,10 @@ function seeded(mode = "Anonymous"): Checkout {
 }
 
 // Runs `spp feedback <args>` in an Attended session with CI unset; `env` overrides or (undefined) deletes variables.
-async function feedback(c: Checkout, args: string[], env: Record<string, string | undefined> = {}) {
+const feedback = (c: Checkout, args: string[], env: Record<string, string | undefined> = {}) => spp("feedback", c, args, env);
+
+// Runs `spp <command> <args>` as `feedback` describes.
+async function spp(command: string, c: Checkout, args: string[], env: Record<string, string | undefined> = {}) {
   writeFileSync(join(c.dir, "args"), args.join("\n") + "\n");
   writeFileSync(join(c.dir, "gh.json"), "{}");
   const saved = { ...process.env };
@@ -55,11 +58,25 @@ async function feedback(c: Checkout, args: string[], env: Record<string, string 
     else process.env[k] = v;
   }
   try {
-    return await runCase("feedback", c.dir);
+    return await runCase(command, c.dir);
   } finally {
     process.env = saved;
   }
 }
+
+const EPIC = "https://github.com/acme/app/issues/12";
+const PR31 = "https://github.com/acme/app/pull/31";
+
+// Notes one raced round of `pr` with #555's `spp race note`, which makes its Race record pending.
+async function noteRace(c: Checkout, pr = PR31, round = 1): Promise<void> {
+  writeFileSync(join(c.dir, "merged.json"), JSON.stringify({ findings: [] }));
+  const flags = ["--gate", "slice", "--pr", pr, "--round", String(round), "--head", "abc1234", "--merged", "merged.json"];
+  const r = await spp("race", c, ["note", EPIC, ...flags, "--review-verdict", "spec=pass", "--next-verdict", "spec=pass"]);
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.stdout, `noted ${pr} round ${round}\n`);
+}
+
+const RACE_BLOCK = `spp: 1 Race records pending for acme/app:\nhttps://github.com/acme/app/pull/31 slice https://github.com/acme/app/issues/12\n\n${RACE_CHECKPOINT_STEPS}`;
 
 const silent = (r: { code: number; stdout: string; stderr: string }) => {
   assert.equal(r.code, 0, r.stderr);
@@ -85,6 +102,42 @@ describe("happy path", () => {
     assert.equal(head, "spp: 1 Skill feedback candidates pending for acme/app:");
     assert.equal(line, `${FP2} 1 implement-issue fix fix-round`);
     assert.equal(blank, "");
+  });
+});
+
+describe("Race records", () => {
+  test("one Race record and no candidate: the race header, its line, a blank line and the race steps", async () => {
+    const c = checkout();
+    await noteRace(c);
+    const r = await feedback(c, ["checkpoint"]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(r.stdout, RACE_BLOCK);
+  });
+
+  test("candidates and a Race record: the Skill feedback block, one blank line, then the Race record block", async () => {
+    const c = seeded();
+    const pending = await feedback(c, ["pending"]);
+    await noteRace(c);
+    const r = await feedback(c, ["checkpoint"]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(r.stdout, `spp: 2 Skill feedback candidates pending for acme/app:\n${pending.stdout}\n${CHECKPOINT_STEPS}\n${RACE_BLOCK}`);
+  });
+
+  test("with a Race record pending, nothing is printed under CI, unattended, Off or in a worker's checkout", async () => {
+    const cases: [string, (c: Checkout) => void, Record<string, string | undefined>][] = [
+      ["CI=true", () => {}, { CI: "true" }],
+      ["not Attended", () => {}, { CLAUDE_CODE_SESSION_ATTENDED: undefined }],
+      ["Off", (c) => writeFileSync(join(c.dir, "CLAUDE.md"), ROUTING("Off")), {}],
+      ["sdd/12-add-export", (c) => void spawnSync("git", ["checkout", "-q", "-b", "sdd/12-add-export"], { cwd: c.dir }), {}],
+    ];
+    for (const [name, after, env] of cases) {
+      const c = checkout();
+      await noteRace(c);
+      after(c);
+      const r = await feedback(c, ["checkpoint"], env);
+      assert.equal(r.code, 0, `${name}: ${r.stderr}`);
+      assert.equal(r.stdout, "", name);
+    }
   });
 });
 

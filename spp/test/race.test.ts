@@ -60,8 +60,9 @@ const setAuto = (c: Checkout) => configure(c, { submissionMode: { "acme/app": "A
 // Points this process at the checkout's state, for pendingRaces and skipRace.
 const use = (c: Checkout) => ((process.env.XDG_STATE_HOME = c.state), (process.env.XDG_CONFIG_HOME = c.config));
 
-// Runs `spp race <args>` in the checkout with `gh` answering from `gh`, Attended unless `attended` is false.
-async function race(c: Checkout, args: string[], gh: Record<string, unknown> = {}, opts: { ci?: string; attended?: boolean } = {}) {
+// Runs `spp race <args>` (or `spp <command> <args>`) in the checkout with `gh` answering from `gh`, Attended unless
+// `attended` is false.
+async function race(c: Checkout, args: string[], gh: Record<string, unknown> = {}, opts: { ci?: string; attended?: boolean } = {}, command = "race") {
   writeFileSync(join(c.dir, "args"), args.join("\n") + "\n");
   writeFileSync(join(c.dir, "gh.json"), JSON.stringify(gh));
   use(c);
@@ -70,7 +71,7 @@ async function race(c: Checkout, args: string[], gh: Record<string, unknown> = {
   if (opts.ci === undefined) delete process.env.CI;
   else process.env.CI = opts.ci;
   try {
-    return await runCase("race", c.dir);
+    return await runCase(command, c.dir);
   } finally {
     delete process.env.CI;
     delete process.env.CLAUDE_CODE_SESSION_ATTENDED;
@@ -554,10 +555,57 @@ describe("pendingRaces and skipRace", () => {
   });
 });
 
-test("spp race --help prints both forms", async () => {
+describe("spp race pending and spp race skip", () => {
+  test("pending lists each pending record in the order of its first note, with no gh call; none pending prints nothing", async () => {
+    const c = checkout();
+    merged(c, []);
+    await race(c, noteArgs());
+    await race(c, noteArgs({ "--pr": PR2, "--gate": "main" }));
+    const r = await race(c, ["pending"]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(r.stdout, "https://github.com/acme/app/pull/31 slice https://github.com/acme/app/issues/12\nhttps://github.com/acme/app/pull/32 main https://github.com/acme/app/issues/12\n");
+    assert.deepEqual(writes(r), []);
+    const none = await race(checkout(), ["pending"]);
+    assert.equal(none.code, 0, none.stderr);
+    assert.equal(none.stdout, "");
+  });
+
+  test("skip drops the record for good: a later round brings it back to neither pending nor the checkpoint", async () => {
+    const c = checkout();
+    merged(c, []);
+    await race(c, noteArgs());
+    const r = await race(c, ["skip", PR]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(r.stdout, "skipped https://github.com/acme/app/pull/31\n");
+    assert.deepEqual(writes(r), []);
+    await race(c, noteArgs({ "--round": "2" }));
+    assert.equal((await race(c, ["pending"])).stdout, "");
+    const checkpoint = await race(c, ["checkpoint"], {}, {}, "feedback");
+    assert.equal(checkpoint.code, 0, checkpoint.stderr);
+    assert.equal(checkpoint.stdout, "");
+  });
+
+  test("skip with no note, skip with no argument and pending with an extra argument exit 1", async () => {
+    const c = checkout();
+    const cases: [string[], RegExp][] = [
+      [["skip", "https://github.com/acme/app/pull/99"], /^spp race skip: no Race record noted for https:\/\/github\.com\/acme\/app\/pull\/99\n$/],
+      [["skip"], /usage: spp race note/],
+      [["pending", "extra"], /usage: spp race note/],
+    ];
+    for (const [args, stderr] of cases) {
+      const r = await race(c, args);
+      assert.equal(r.code, 1, args.join(" "));
+      assert.match(r.stderr, stderr);
+    }
+  });
+});
+
+test("spp race --help prints every form", async () => {
   const c = checkout();
   const r = await race(c, ["--help"]);
   assert.equal(r.code, 0);
   assert.match(r.stdout, /spp race note <epic>/);
   assert.match(r.stdout, /spp race file <pull request URL>/);
+  assert.match(r.stdout, /spp race pending\n/);
+  assert.match(r.stdout, /spp race skip <pull request URL>\n/);
 });
