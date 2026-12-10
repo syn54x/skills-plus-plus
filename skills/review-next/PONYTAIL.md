@@ -19,6 +19,8 @@ Both hold, or skip this file:
 6. **Post the Ponytail comment** after the review comment, with `gh pr comment "$PR" --body-file <file>`:
 
 ```markdown
+review-next (experimental): this review decides no gate.
+
 ## Ponytail
 - <Critical|Important|Minor> · <file:line> · <title>
 - <Critical|Important|Minor> · <file:line> · <title> · overlaps <file:line of your finding>

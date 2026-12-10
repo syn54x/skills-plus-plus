@@ -1,6 +1,6 @@
 ---
-name: review
-description: Review a pull request with a fresh read-only reviewer, giving separate spec and quality verdicts. Use when asked to review a pull request, or to re-review one after a fix.
+name: review-next
+description: Experimental. Review a pull request with a fresh read-only reviewer whose Critical and Important findings each pass a Verify pass. Use when asked for review-next by name, or when building races it at a gate.
 metadata:
   credits:
     - skill: code-review
@@ -17,7 +17,7 @@ Input: a pull request number or URL. Use the URL when the pull request lives in 
 
 ## 1. Be the fresh reviewer
 
-The reviewer carries none of the author's conversation. If this session wrote the change or holds the worker's context, start a fresh read-only reviewer with this skill and send it the pull request and nothing else: no criteria or things to check, no account of the fix or of earlier rounds, no setup notes. It finds each itself (earlier rounds through step 2 and `REREVIEW.md`); a concern of yours goes to the person or into the ticket. When it replies with a Verify pass request, run the pass as [`VERIFY.md`](VERIFY.md) step 2 says. Return what it finally returns, and stop. On Claude Code, [`CLAUDE-CODE.md`](CLAUDE-CODE.md) names the agent and the exact request. With no way to start one, review here and open the comment with `Not a fresh review: <why>`.
+The reviewer carries none of the author's conversation. If this session wrote the change or holds the worker's context, start a fresh read-only reviewer with this skill and send it the pull request and nothing else, passing on the request's opening word for word (a request that opened `Return, do not post.` reaches it with that opening): no criteria or things to check, no account of the fix or of earlier rounds, no setup notes. It finds each itself (earlier rounds through step 2 and `REREVIEW.md`); a concern of yours goes to the person or into the ticket. When it replies with a Verify pass request, run the pass as [`VERIFY.md`](VERIFY.md) step 2 says. Return what it finally returns, and stop. On Claude Code, [`CLAUDE-CODE.md`](CLAUDE-CODE.md) names the agent and the exact request. With no way to start one, review here and open the comment with `Not a fresh review: <why>`.
 
 Done when you are a reviewer that has seen no line of the author's reasoning.
 
@@ -25,7 +25,7 @@ Done when you are a reviewer that has seen no line of the author's reasoning.
 
 ```bash
 PR=88   # or its URL
-gh pr view "$PR" --json headRefOid,baseRefName,body,files,reviews
+gh pr view "$PR" --json headRefOid,baseRefName,body,files,comments
 gh pr diff "$PR"
 ```
 
@@ -33,7 +33,7 @@ gh pr diff "$PR"
 
 For a slice or a fix (`sub-issue` or `one-off`), read the linked issue (`gh issue view N --json body,parent`). A Sub-issue has a parent Epic: read its Implementation Decisions and Out of Scope too, and its plan comment's `**Narrowed:**` and `**Deviated:**` lines. A One-off has no Epic, so its own body is the whole spec. Check `HEAD` out detached in a throwaway worktree; that checkout and an unpushed trial merge are the only things you change.
 
-When this skill already reviewed an older head of the pull request and a fix has landed since, read [`REREVIEW.md`](REREVIEW.md) now: it replaces steps 4 to 6.
+When the request opened `Return, do not post.`, read [`RETURN.md`](RETURN.md) now: it holds for the whole run. Otherwise, when this skill already reviewed an older head of the pull request and a fix has landed since, read [`REREVIEW.md`](REREVIEW.md) now: it replaces steps 4 to 6.
 
 Done when you hold `HEAD`, the run's kind, and the texts the spec is judged against.
 
@@ -70,11 +70,13 @@ Read [`VERDICTS.md`](VERDICTS.md) for this step. Once it is done, run the **Veri
 Write the comment to a file made with `mktemp`, in this order and with nothing else in it: no preamble, no summary.
 
 ```markdown
-## Spec: PASS | FAIL
+review-next (experimental): this review decides no gate.
+
+## Spec (review-next): PASS | FAIL
 - <findings>
 Cannot verify: <items | none>
 
-## Quality: PASS | FAIL
+## Quality (review-next): PASS | FAIL
 - <findings>
 
 Verify: `<sha7>` passed | failed (`<command>`)
@@ -85,16 +87,10 @@ Verify pass: confirmed <n>, refuted <n> | none | not run, <why>
 
 In a quality-only run, the Spec section is left out. Every finding line, in whatever run wrote it, follows the Findings rules in [`VERDICTS.md`](VERDICTS.md). Before posting, `grep -nE '^- (Critical|Important|Minor) · ([^[]|$)' "$FILE"` must print nothing: every hit is a finding with no Law tag.
 
-For a slice, record the verdicts first:
+Just before posting, read `gh pr view "$PR" --json headRefOid` again. A head that is no longer `HEAD` means a new commit landed during the review: discard the draft and start again at step 2 on the new head. Then post the comment with `gh pr comment "$PR" --body-file "$FILE"`. In return mode, post nothing and follow [`RETURN.md`](RETURN.md).
 
-```bash
-spp verdict "$PR" --ticket "$N" --head "$HEAD" --spec <pass|fail> --quality <pass|fail>
-```
-
-It writes the `<!-- spp-verdict -->` Marker only while the pull request is still at `HEAD`. Exit 3 means a new commit landed during the review: discard the draft and start again at step 2 on the new head. Then post the comment with `gh pr review "$PR" --comment --body-file "$FILE"`, never `--approve` or `--request-changes`. Then record the outcomes as `VERIFY.md` step 5 says.
-
-Done when the marker names `HEAD` (for a slice) and the review comment is on the pull request.
+Done when the review comment is on the pull request, or in return mode is ready for the reply.
 
 ## 8. Return
 
-Reply to whoever started the review with the two verdict lines, `Verify:` with the short sha, each Critical and Important finding, any promoted ponytail finding, and the comment's URL. Routing a failure (a fix round, a Hand-back) belongs to the caller.
+Reply to whoever started the review with the two verdict lines, `Verify:` with the short sha, each Critical and Important finding, any promoted ponytail finding, and the comment's URL. In return mode, reply as [`RETURN.md`](RETURN.md) says instead. Routing a failure (a fix round, a Hand-back) belongs to the caller.

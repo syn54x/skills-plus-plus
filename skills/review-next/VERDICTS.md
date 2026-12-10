@@ -1,6 +1,6 @@
 # Verdicts and findings
 
-Steps 5 and 6 of the `review` skill, and the rules for writing a finding. [`SKILL.md`](SKILL.md) sends you here when you reach step 5.
+Steps 5 and 6 of the `review-next` skill, and the rules for writing a finding. [`SKILL.md`](SKILL.md) sends you here when you reach step 5.
 
 ## Step 5: Spec verdict
 

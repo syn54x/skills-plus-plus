@@ -1,3 +1,3 @@
 interface:
-  display_name: "Review"
-  short_description: "Gate a pull request with spec and quality verdicts"
+  display_name: "Review Next"
+  short_description: "Experimental review whose findings each pass a Verify pass"
