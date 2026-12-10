@@ -32,6 +32,7 @@ The block holds what `spp` and the skills need to know about this repo:
 | `Sizes` | the `size:S/M/L` labels |
 | `Panel` | optional: thresholds that override when the review panel runs by itself (`tickets>=N`, `lines>=N`, and `no-size-L` to stop a size L Sub-issue from triggering it). Left out unless you ask for them. |
 | `Merge` | optional: how `spp merge` merges a slice (`squash`, `merge` or `rebase`). Setup never asks for it, and a re-run keeps the line if you added it. |
+| `Review race` | optional: `main` runs the experimental `review-next` beside today's review at the Main gate, and `all` at every Slice gate too. Only today's review decides the gate. Left out unless you ask for it. |
 | `Self-improvement mode` | how much spp may say about this repo's work in Skill feedback: `Off`, `Anonymous` or `Full Detail`. Setup recommends Full Detail for a public repo and Anonymous for a private one. |
 | `Laws` | the repo documents that bind every worker and reviewer |
 
