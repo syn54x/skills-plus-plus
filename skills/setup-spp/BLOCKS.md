@@ -4,7 +4,7 @@ Two edits go into `CLAUDE.md` (or `AGENTS.md`): the Routing block and a short do
 
 ## Routing block
 
-The template below is the whole block. Replace each `{{slot}}` with the answer from the step that owns it, and delete the `Panel` and `Merge` lines when there is nothing to put in them. `parseRouting` in `spp/src/routing.ts` reads the block, so keep the field names and the markers exactly as written.
+The template below is the whole block. Replace each `{{slot}}` with the answer from the step that owns it, and delete the `Panel`, `Merge` and `Review race` lines when there is nothing to put in them. `parseRouting` in `spp/src/routing.ts` reads the block, so keep the field names and the markers exactly as written.
 
 ```markdown
 <!-- sdd-routing -->
@@ -19,6 +19,7 @@ The template below is the whole block. Replace each `{{slot}}` with the answer f
 - Sizes: {{sizes}}
 - Panel: {{panel}}
 - Merge: {{merge}}
+- Review race: {{reviewRace}}
 - Self-improvement mode: {{selfImprovement}}
 - Laws: {{laws}}
 <!-- /sdd-routing -->
@@ -30,6 +31,7 @@ The template below is the whole block. Replace each `{{slot}}` with the answer f
 | `sizes` | `` `size:S/M/L` labels `` | The labels `to-tickets` and triage put on each Sub-issue. |
 | `panel` | `tickets>=N`, `size:L` or `no-size-L`, `lines>=N`, comma-separated | Each token overrides one threshold; the rest keep their defaults (4 tickets, any size L, 1,000 lines). `no-size-L` stops a size L Sub-issue from starting the panel by itself; `size:L` keeps the default and never goes on one line with `no-size-L`. Leave the line out when there is no override. |
 | `merge` | `squash`, `merge` or `rebase` | How `spp merge` merges a slice. Never asked: leave the line out unless the block already has it or the person names a method. |
+| `reviewRace` | `main` or `all` | Which gates run `review-next` beside today's review: `main` the Main gate, `all` every Slice gate too. Leave the line out unless the block already has it or the person asks to join a Review race. |
 | `selfImprovement` | `Off`, `Anonymous` or `Full Detail` | The most spp may say about this repo's work in Skill feedback. Unset is Off. |
 | `laws` | comma-separated paths | The repo documents workers and reviewers must obey. A trailing `/` marks a directory. |
 
@@ -58,7 +60,7 @@ On a re-run the existing line is the starting point. Every entry on it stays, an
 
 ### Rewriting an existing block
 
-Replace what sits between the markers in place and never append a second block. Carry forward every field line the block already holds (Mode, Sizes, Panel, Merge, Laws, Self-improvement mode, and any line outside the template), and write the other lines from the template only when they differ. A block that already equals what would be written is left alone.
+Replace what sits between the markers in place and never append a second block. Carry forward every field line the block already holds (Mode, Sizes, Panel, Merge, Review race, Laws, Self-improvement mode, and any line outside the template), and write the other lines from the template only when they differ. A block that already equals what would be written is left alone.
 
 A block with an `Upstream feedback:` line and no `Self-improvement mode:` line has that line replaced by `- Self-improvement mode: <mode>`, by this table (any other value to Off). A block holding both keeps `Self-improvement mode:` and drops the `Upstream feedback:` line. Show the migration as a `change` entry like any other.
 

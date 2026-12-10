@@ -87,9 +87,9 @@ async function failedHeads(pr: string): Promise<number> {
 
 async function actions(arg: string, resume: boolean, running: string | undefined): Promise<Action[]> {
   const epic = parseIssue(arg);
-  let panel;
+  let routing;
   try {
-    panel = (await preflight(epic)).routing.panel;
+    routing = (await preflight(epic)).routing;
   } catch (e) {
     if (!(e instanceof Failure)) throw e;
     return [{ kind: "preflight", reason: `${e.message}; fix: ${e.fix}` }];
@@ -114,7 +114,8 @@ async function actions(arg: string, resume: boolean, running: string | undefined
   return planNext({
     state,
     running: held,
-    panel,
+    panel: routing.panel,
+    reviewRace: routing.reviewRace,
     resume,
     wave,
     checks: Object.fromEntries(checks.map(([pr, c]) => [pr, { result: c.result, failing: culprits(c) }])),

@@ -29,9 +29,15 @@ export type Routing = {
   selfImprovement: SelfImprovementMode;
   /** How `spp merge` merges a slice; absent means squash. */
   merge?: "squash" | "merge" | "rebase";
+  /**
+   * The `Review race:` line: which gates run `review-next` beside today's review. `main` races the Main gate, `all`
+   * races every Slice gate too, and `off` (also what no line reads as) races none. Only today's review decides a gate.
+   */
+  reviewRace: "off" | "main" | "all";
 };
 
 const MERGE_METHODS = ["squash", "merge", "rebase"];
+const REVIEW_RACES = ["off", "main", "all"];
 const MODES = new Map(SELF_IMPROVEMENT_MODES.map((m) => [m.toLowerCase(), m]));
 // The old `Upstream feedback:` profiles, each mapped to the mode that keeps its outbound rules.
 const UPSTREAM = new Map<string, SelfImprovementMode>([["off", "Off"], ["counts", "Anonymous"], ["detailed", "Anonymous"], ["attributed", "Full Detail"]]);
@@ -62,6 +68,8 @@ export function parseRouting(text: string): Routing {
   if (mode !== "org" && mode !== "labels-only") throw new Error(`Routing block: Mode must be org or labels-only, got ${mode === undefined ? "nothing" : `"${mode}"`}`);
   const merge = field("Merge");
   if (merge !== undefined && !MERGE_METHODS.includes(merge)) throw new Error(`Routing block: Merge must be squash, merge or rebase, got "${merge}"`);
+  const race = field("Review race") ?? "off";
+  if (!REVIEW_RACES.includes(race)) throw new Error(`Routing block: Review race must be off, main or all, got "${race}"`);
   const improve = field("Self-improvement mode");
   const selfImprovement = improve !== undefined ? MODES.get(improve.toLowerCase()) : UPSTREAM.get(field("Upstream feedback") ?? "");
   return {
@@ -71,6 +79,7 @@ export function parseRouting(text: string): Routing {
     panel: parsePanel(field("Panel") ?? ""),
     selfImprovement: selfImprovement ?? "Off",
     ...(merge && { merge: merge as Routing["merge"] }),
+    reviewRace: race as Routing["reviewRace"],
   };
 }
 

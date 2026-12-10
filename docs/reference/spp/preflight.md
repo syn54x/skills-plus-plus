@@ -79,3 +79,4 @@ A repo's Routing block, parsed: the `--json` shape of `spp preflight`.
 | `panel.lines` | `number` | - |
 | <a id="property-selfimprovement"></a> `selfImprovement` | [`SelfImprovementMode`](#selfimprovementmode) | The `Self-improvement mode:` line, else an old `Upstream feedback:` line migrated; a missing or unknown value is Off. |
 | <a id="property-merge"></a> `merge?` | `"squash"` \| `"merge"` \| `"rebase"` | How `spp merge` merges a slice; absent means squash. |
+| <a id="property-reviewrace"></a> `reviewRace` | `"off"` \| `"main"` \| `"all"` | The `Review race:` line: which gates run `review-next` beside today's review. `main` races the Main gate, `all` races every Slice gate too, and `off` (also what no line reads as) races none. Only today's review decides a gate. |
