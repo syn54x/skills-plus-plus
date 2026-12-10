@@ -45,6 +45,7 @@ nav = [
     { "Review" = [
       { "review" = "skills/review.md" },
       { "review-panel" = "skills/review-panel.md" },
+      { "review-next" = "skills/review-next.md" },
       { "improve-architecture" = "skills/improve-architecture.md" },
       { "test-audit" = "skills/test-audit.md" },
     ] },
