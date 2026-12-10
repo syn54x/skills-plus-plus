@@ -28,11 +28,11 @@ For work too small to file, skip spp and edit directly. `ask-spp` routes between
 | `preflight` | A precondition fails (an old `gh`, no plan comment, no Routing block). `building` tells you the fix and stops. |
 | `branch` | The integration branch is cut from the base and recorded on the plan comment. |
 | `dispatch` | A Wave of ready, non-overlapping Sub-issues starts, one worker each. You approve the first Wave only. |
-| `gate` | A fresh reviewer reads the pull request and returns the spec and quality verdicts. |
-| `fix` | A failed gate, on a slice or a fix pull request, goes back to the worker that opened it for one fix round. When that worker died with an earlier session, you are asked whether to hand the issue back or take the pull request over. |
+| `gate` | A fresh reviewer reads the pull request and returns the spec and quality verdicts. When your repo races every slice, the gate is a **Review race**: [review-next](review-next.md) reads the same pull request beside it, blind to it, and both reviews' findings are recorded, but only today's verdicts decide. A passing pull request merges whatever `review-next` found, and you are shown its findings. |
+| `fix` | A failed gate, on a slice or a fix pull request, goes back to the worker that opened it for one fix round. When that worker died with an earlier session, you are asked whether to hand the issue back or take the pull request over. After a **Review race**, the one message to the worker holds both reviews' findings, each marked with its source (`review`, `review-next` or `both`); a `review-next` finding its verifier refuted is never sent. |
 | `hand-back` | The fix round is spent, so the issue returns to you with the open findings; or its worker stopped before opening a pull request (`worker lost`), and you are asked whether to hand it back or start a worker again (its local worktree and branch are removed first, then `spp unclaim`). A new worker starts on a fresh branch from the integration branch, so a branch the lost worker pushed is yours to delete (its commits lost), or you hand the issue back. |
 | `merge` | A passing pull request merges once its blockers have. A conflict sends the worker back to rebase; when that worker is gone, you are asked as for a fix round. |
-| `main-gate` | Every Sub-issue merged. `building` opens the Epic's pull request and gates it. |
+| `main-gate` | Every Sub-issue merged. `building` opens the Epic's pull request and gates it. When your repo races the Main gate, it is a **Review race** too: [review-next](review-next.md) runs beside the panel or the single review, its findings join the fixes sent to workers, and the panel's or the review's verdict alone decides. |
 | `close` | The pull request merged. `building` points you to `/close-epic`. |
 
 When the Epic gets stuck, `spp next` says so (`stuck`) and `building` reports why. A dependency cycle or a missing label needs a person, not a retry.
@@ -81,4 +81,5 @@ Give `/build` the issue's URL. Each Sub-issue is built in the repo it lives in, 
 - You are asked once, before the first Wave, and not again unless the plan changed.
 - Nothing about Skill feedback is asked while a gate or fix round runs.
 - No pull request reaches your base branch without a spec verdict and a quality verdict on its head.
+- On a pull request that ran a **Review race**, only today's review decided the gate: its verdicts are the ones on the pull request, and `review-next` posted no comment and no verdict there.
 - The run ends with a pull request for you to merge and a pointer to `/close-epic`, or with a clear list of the issues that were handed back.
