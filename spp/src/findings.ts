@@ -47,10 +47,17 @@ export type Merged = {
   law?: string;
   /** The finding's text. */
   body: string;
+  /** The Verify pass's answer, present only when one was given for this finding. */
+  verify?: { answer: Verification["answer"]; evidence: string };
 };
+/**
+ * One Verify pass answer, one JSON object per line of the `--verified` file: the verifier's reply on one Critical or
+ * Important merged finding, which it names by `id` and repeats the `title` of. A REFUTED finding counts toward no verdict.
+ */
+export type Verification = { id: string; title: string; answer: "CONFIRMED" | "REFUTED"; evidence: string };
 export type MergeResult = {
   findings: Merged[];
-  counts: { severity: Record<string, number>; persona: Record<string, number> };
+  counts: { severity: Record<string, number>; persona: Record<string, number>; verify?: { confirmed: number; refuted: number } };
   dropped: number; // findings under MIN_CONFIDENCE, which never reach the list
   recheck: string[]; // ids of merged findings that absorbed a finding from a `rechecks` input
   lines: Record<string, number[]>; // for each merged id, the distinct lines its findings sat on, ascending
@@ -108,12 +115,14 @@ export const CAP_ROUND = 3;
 
 // The first row that holds wins (skills/review-panel/VERDICT.md). A finding titled `ticket-mandated:` is what the
 // ticket asked for, so it never sends a worker to undo it: it is a person's call at any severity.
+// A finding the Verify pass refuted counts toward no row, whatever its severity or tag.
 export function panelVerdict(result: MergeResult, r: Readings): PanelVerdict {
-  const mandated = result.findings.filter((f) => /^ticket-mandated:/i.test(f.title));
-  const critical = result.findings.filter((f) => f.severity === "critical" && !mandated.includes(f));
+  const standing = result.findings.filter((f) => f.verify?.answer !== "REFUTED");
+  const mandated = standing.filter((f) => /^ticket-mandated:/i.test(f.title));
+  const critical = standing.filter((f) => f.severity === "critical" && !mandated.includes(f));
   const broken = r.spec === "fail" || r.coherence === "fail" || r.verify === "fail" || r.checks === "fail" || r.missing.length > 0 || critical.length > 0;
   if (broken) return r.round >= CAP_ROUND ? "HUMAN DECISION" : "FIX FIRST";
-  const open = result.findings.some((f) => f.severity === "important") || r.checks === "pending" || mandated.length > 0;
+  const open = standing.some((f) => f.severity === "important") || r.checks === "pending" || mandated.length > 0;
   return open ? "HUMAN DECISION" : "MERGE";
 }
 
@@ -186,6 +195,153 @@ export function mergeFindings(inputs: PersonaFindings[], rechecks: ReadonlySet<P
   const severity = Object.fromEntries(SEVERITIES.map((s) => [s, findings.filter((f) => f.severity === s).length]));
   const persona = Object.fromEntries([...new Set(inputs.map((p) => p.persona))].sort(cmp).map((p) => [p, findings.filter((f) => f.personas.includes(p)).length]));
   return { findings, counts: { severity, persona }, dropped: all.length - kept.length, recheck, lines };
+}
+
+/**
+ * Puts the Verify pass's answers (`text`, JSON Lines, blank lines ignored) on the merged findings and tallies them in
+ * `counts.verify`. Throws an Error naming `where` and the line when a line is not JSON, `answer` is not CONFIRMED or
+ * REFUTED, `evidence` is empty, `id` names no Critical or Important finding, `title` differs from its finding's, or an
+ * `id` is answered twice.
+ */
+export function applyVerifications(result: MergeResult, text: string, where: string): MergeResult {
+  const answers = new Map<string, Merged["verify"]>();
+  text.split("\n").forEach((raw, i) => {
+    if (!raw.trim()) return;
+    const bad = (what: string): never => {
+      throw new Error(`${where}:${i + 1}: ${what}`);
+    };
+    let v: Partial<Record<keyof Verification, unknown>> = {};
+    try {
+      v = JSON.parse(raw);
+    } catch {
+      bad("not JSON");
+    }
+    if (v?.answer !== "CONFIRMED" && v?.answer !== "REFUTED") bad("answer must be CONFIRMED or REFUTED");
+    if (typeof v.evidence !== "string" || !v.evidence.trim()) bad("evidence must be a non-empty string");
+    const f = result.findings.find((m) => m.id === v.id && m.severity !== "minor");
+    if (!f) bad(`id ${JSON.stringify(v.id)} names no critical or important finding`);
+    else if (v.title !== f.title) bad(`title does not match ${f.id}'s title`);
+    else if (answers.has(f.id)) bad(`${f.id} is answered twice`);
+    else answers.set(f.id, { answer: v.answer as Verification["answer"], evidence: v.evidence as string });
+  });
+  const findings = result.findings.map((f) => (answers.has(f.id) ? { ...f, verify: answers.get(f.id) } : f));
+  const confirmed = [...answers.values()].filter((a) => a?.answer === "CONFIRMED").length;
+  return { ...result, findings, counts: { ...result.counts, verify: { confirmed, refuted: answers.size - confirmed } } };
+}
+
+/**
+ * Which review raised a finding at a raced gate: `review` (today's review), `review-next`, or `both`, today's finding
+ * at a place `review-next` also raised a finding.
+ */
+export type Source = "review" | "review-next" | "both";
+export const SOURCES = ["review", "review-next", "both"] as const satisfies readonly Source[];
+/**
+ * One finding of the raced list, raised by one review. Today's keep their `F<n>` ids; `review-next`'s are `N<n>`, `n`
+ * being its `F<n>` in `review-next`'s own list, each with its own line, severity, words and Verify pass answer. Where the
+ * two share a place, today's finding is `both` and names `review-next`'s in `next`, and each of those is `review-next`
+ * and names today's in `shares`: the pairing is a reference between entries, never a nesting.
+ */
+export type RacedFinding = Merged & { source: Source; next?: string[]; shares?: string };
+/** A recorded finding's outcome before anyone marks it: its Verify pass answer, or `raised` when it has none. */
+export type FirstOutcome = "raised" | "confirmed" | "refuted";
+export const firstOutcome = (f: { verify?: Merged["verify"] }): FirstOutcome => (f.verify ? (f.verify.answer === "CONFIRMED" ? "confirmed" : "refuted") : "raised");
+
+type Check = (what: string) => never;
+const isStrings = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === "string");
+// The verify object of one entry, checked; undefined when the entry has none.
+function verifyOf(v: unknown, at: Check): Merged["verify"] {
+  if (v === undefined) return undefined;
+  const o = v as { answer?: unknown; evidence?: unknown } | null;
+  if ((o?.answer !== "CONFIRMED" && o?.answer !== "REFUTED") || typeof o.evidence !== "string") at("verify must be { answer: CONFIRMED or REFUTED, evidence }");
+  return { answer: o!.answer as Verification["answer"], evidence: o!.evidence as string };
+}
+// The fields every finding of a merged list carries, checked, and the id against `id`.
+function mergedOf(f: Record<string, unknown>, at: Check, id: RegExp, idForm: string): Merged {
+  if (typeof f?.id !== "string" || !id.test(f.id)) at(`id must be ${idForm}`);
+  if (typeof f.file !== "string" || !f.file) at("file must be a non-empty string");
+  if (!Number.isInteger(f.line)) at("line must be an integer");
+  if (typeof f.title !== "string" || !f.title) at("title must be a non-empty string");
+  if (!SEVERITIES.includes(f.severity as Severity)) at(`severity must be one of ${SEVERITIES.join(", ")}`);
+  if (typeof f.body !== "string") at("body must be a string");
+  if (f.law !== undefined && typeof f.law !== "string") at("law must be a string");
+  if (f.personas !== undefined && !isStrings(f.personas)) at("personas must be a list of strings");
+  const law = f.law as string | undefined;
+  const verify = verifyOf(f.verify, at);
+  return {
+    id: f.id as string, file: f.file as string, line: f.line as number, title: f.title as string, severity: f.severity as Severity,
+    personas: (f.personas as string[] | undefined) ?? [], ...(law !== undefined && { law }), body: f.body as string, ...(verify && { verify }),
+  };
+}
+// Each entry of a `--json` merge output's `findings`, read by `entry`; throws an Error that names `where`.
+function listOf<T>(json: unknown, where: string, entry: (f: Record<string, unknown>, at: Check) => T): T[] {
+  const bad = (what: string): never => {
+    throw new Error(`${where}: ${what}`);
+  };
+  const o = json as { findings?: unknown };
+  if (!Array.isArray(o?.findings)) bad("findings must be an array");
+  return (o.findings as Record<string, unknown>[]).map((f, i) => entry(f ?? {}, (what) => bad(`findings[${i}].${what}`)));
+}
+
+// Checks the findings of `review-next`'s `--json` merge output; throws an Error that names `where`.
+export function parseNextFindings(json: unknown, where: string): Merged[] {
+  return listOf(json, where, (f, at) => mergedOf(f, at, /^F[1-9]\d*$/, "F<n>"));
+}
+
+/**
+ * Checks the findings of a `spp findings merge --json --race` output, the one reader of that list for every command
+ * that records it. Throws an Error that starts with `where` when the list is missing or an entry lacks a field it
+ * needs, has an id other than `F<n>` or `N<n>`, a `source` other than `review`, `review-next` or `both`, or a
+ * `verify.answer` other than CONFIRMED or REFUTED; or when the pairing does not hold: an `F<n>` is `review` or `both`
+ * and an `N<n>` is `review-next`, a `both` finding's `next` lists `N<n>` ids, a `shares` names an `F<n>` and sits only on
+ * an `N<n>`, and each `N<n>` in a `next` is an entry whose `shares` names that `F<n>`, and the reverse.
+ */
+export function parseRacedFindings(json: unknown, where: string): RacedFinding[] {
+  const found = listOf(json, where, (f, at): RacedFinding => {
+    const m = mergedOf(f, at, /^[FN][1-9]\d*$/, "F<n> or N<n>");
+    const source = f.source as Source;
+    if (!SOURCES.includes(source)) at(`source must be one of ${SOURCES.join(", ")}`);
+    if (m.id.startsWith("F") === (source === "review-next")) at(`source ${source} does not go with id ${m.id}`);
+    const ids = (v: unknown, id: RegExp) => Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === "string" && id.test(x));
+    if (source === "both" && !ids(f.next, /^N[1-9]\d*$/)) at("next must be a list of N<n> ids on a both finding");
+    if (source !== "both" && f.next !== undefined) at("next goes only on a both finding");
+    if (f.shares !== undefined && (source !== "review-next" || !ids([f.shares], /^F[1-9]\d*$/))) at("shares must be an F<n> id, on a review-next finding");
+    return { ...m, source, ...(f.next !== undefined && { next: f.next as string[] }), ...(f.shares !== undefined && { shares: f.shares as string }) };
+  });
+  // The two references must name each other, so a reader can follow the pairing either way.
+  for (const f of found) {
+    const named = f.next
+      ? f.next.every((id) => found.find((n) => n.id === id)?.shares === f.id)
+      : f.shares === undefined || !!found.find((t) => t.id === f.shares)?.next?.includes(f.id);
+    if (!named) throw new Error(`${where}: ${f.id}'s ${f.next ? "next" : "shares"} and its pair do not name each other`);
+  }
+  return found;
+}
+
+/**
+ * Puts today's findings and `review-next`'s in one list, one entry per finding. A `review-next` finding on the same file
+ * as a today's one, fewer than WINDOW lines away and under the same tag, shares the nearest such one's place (then the
+ * lower id): that today's finding becomes `both` and lists it in `next`, and it names that finding in `shares`. Today's
+ * findings come first, their own fields unchanged; every `review-next` finding follows as `N<n>`, in its list's order,
+ * with its own fields.
+ */
+export function raceFindings(today: Merged[], next: Merged[]): { findings: RacedFinding[]; source: Record<Source, number> } {
+  const num = (id: string) => Number(id.slice(1));
+  const shares = new Map<Merged, Merged>();
+  for (const n of next) {
+    const near = today
+      .filter((t) => t.file === n.file && Math.abs(t.line - n.line) < WINDOW && tagOf(t.title) === tagOf(n.title))
+      .sort((a, b) => Math.abs(a.line - n.line) - Math.abs(b.line - n.line) || num(a.id) - num(b.id))[0];
+    if (near) shares.set(n, near);
+  }
+  const findings: RacedFinding[] = [
+    ...today.map((t): RacedFinding => {
+      const ns = next.filter((n) => shares.get(n) === t).map((n) => num(n.id)).sort((a, b) => a - b);
+      return ns.length ? { ...t, source: "both", next: ns.map((n) => `N${n}`) } : { ...t, source: "review" };
+    }),
+    ...next.map((n): RacedFinding => ({ ...n, id: `N${num(n.id)}`, source: "review-next", ...(shares.has(n) && { shares: shares.get(n)!.id }) })),
+  ];
+  const source = Object.fromEntries(SOURCES.map((s) => [s, findings.filter((f) => f.source === s).length])) as Record<Source, number>;
+  return { findings, source };
 }
 
 // A path git quoted (non-ASCII or special characters, core.quotePath): drop the quotes and decode \ooo bytes and \" \\ \t \n.

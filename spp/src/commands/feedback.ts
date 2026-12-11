@@ -3,7 +3,8 @@
  * become one.
  *
  * `spp feedback checkpoint` offers the pending candidates between steps of an Attended session, printing them with the
- * steps an agent follows to file, skip or keep each one, and prints nothing in a worker's checkout (an `sdd/<N>-` or
+ * steps an agent follows to file, skip or keep each one, then offers the pending Race records (`spp race pending`) the
+ * same way, through `spp race file` and `spp race skip`. It prints nothing in a worker's checkout (an `sdd/<N>-` or
  * `sdd-<N>` branch, or an `sdd-<N>` worktree folder).
  *
  * It also acts on a pending candidate. `spp feedback file <fingerprint>` files it on the one grouped Skill feedback
@@ -34,6 +35,7 @@ import { CHANGES, FEEDBACK_REPO, issueBody, issueTitle, previewHash, repoKey, TA
 import { GhError, runGh } from "../gh.ts";
 import { find, flagPairs, ownMarkerBody, parseIssue, readTrailer, UsageError, viewerLogin, writeOwnMarker } from "../markers.ts";
 import { currentRepo } from "../notes.ts";
+import { pendingRaces } from "../race.ts";
 import { lowerMode, readSelfImprovementMode, type SelfImprovementMode, selfImprovementModeOf } from "../routing.ts";
 import { TRUSTED_ASSOCIATIONS, trustedAuthor } from "../snapshot.ts";
 import { candidate, type FeedbackCandidate, notCollecting, pendingCandidates, readDecisions, recordDecision, runCounts } from "../signals.ts";
@@ -51,7 +53,8 @@ export const USAGE = `usage: spp feedback check <body-file> [--title-file <file>
 <change> is one of: ${CHANGES.join(", ")}
 `;
 const OWNER_REPO = /^[\w.-]+\/[\w.-]+$/;
-const OFF = "Self-improvement mode is Off (or unset): nothing may be filed";
+/** @internal The reason filing refuses under Self-improvement mode Off, shared with `spp race file`. */
+export const OFF = "Self-improvement mode is Off (or unset): nothing may be filed";
 const SUBMISSION_MODES: SubmissionMode[] = ["Auto", "Review"];
 
 /** The steps `spp feedback checkpoint` prints after the pending candidates, for the agent at the checkpoint. */
@@ -64,8 +67,19 @@ Draft \`--note\` and \`--change\` from evidence only: a count, or the moment a s
 Run this between steps, never in the middle of one, and never from a worker.
 `;
 
+/** The steps `spp feedback checkpoint` prints after the pending Race records, for the agent at the checkpoint. */
+export const RACE_CHECKPOINT_STEPS = `For each Race record, run \`spp race file <pull request URL>\`. Its exit says what to do next:
+- 0: filed. Tell the person its last line.
+- 3: a preview. Show it whole and ask: file, skip or later. File: run the same command again with \`--confirm <hash>\`. Skip: run \`spp race skip <pull request URL>\`. Later: do nothing; it is offered at the next checkpoint.
+- 2: the outbound check blocked it. Show the person the lines it printed and ask: skip or later.
+- 1: tell the person the reason it printed and go on.
+Run this between steps, never in the middle of one, and never from a worker.
+`;
+
 // One candidate as `spp feedback pending` prints it, and the checkpoint after it.
 const pendingLine = (c: FeedbackCandidate) => `${c.fingerprint} ${c.count} ${c.skill} ${c.step} ${c.category}\n`;
+// One Race record as `spp race pending` prints it.
+const raceLine = (r: { pr: string; gate: string; epic: string }) => `${r.pr} ${r.gate} ${r.epic}\n`;
 
 const fail = (sub: string, message: string) => (process.stderr.write(`spp feedback ${sub}: ${message}\n`), 1);
 const usage = (sub: string, e: UsageError) => (process.stderr.write((e.message ? `spp feedback ${sub}: ${e.message}\n` : "") + USAGE), 1);
@@ -73,8 +87,10 @@ const usage = (sub: string, e: UsageError) => (process.stderr.write((e.message ?
 /**
  * The outbound check's context as `check` and `file` both gather it: the person's own repo, the repo names the report
  * must not leak, the titles, and the paths `git ls-files` lists, read once per run.
+ *
+ * @internal
  */
-function outboundContext(ctx: Omit<FeedbackContext, "paths">): FeedbackContext {
+export function outboundContext(ctx: Omit<FeedbackContext, "paths">): FeedbackContext {
   const paths = execFileSync("git", ["ls-files", "--full-name", "-z", "--", ":/"], { encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter(Boolean);
   return { ...ctx, paths };
 }
@@ -115,10 +131,13 @@ function outboundContext(ctx: Omit<FeedbackContext, "paths">): FeedbackContext {
  *
  *   For `checkpoint` with no other argument, exit 0 whatever happens. It prints nothing in a worker's checkout (an
  *   `sdd/<N>-` or `sdd-<N>` branch, or an `sdd-<N>` worktree folder), under `CI`, outside an Attended session, under
- *   Self-improvement mode Off or with nothing pending. Otherwise it prints `spp: <n> Skill feedback
- *   candidates pending for <owner/repo>:`, the candidates exactly as `pending` prints them, a blank line, then
- *   {@link CHECKPOINT_STEPS}. An error (a checkout with no origin remote) writes one `spp feedback checkpoint:
- *   <message>` line to stderr and still exits 0, so the `SessionStart` hook that runs it never fails.
+ *   Self-improvement mode Off or with nothing pending. Otherwise it prints up to two blocks. With a candidate pending,
+ *   the first is `spp: <n> Skill feedback candidates pending for <owner/repo>:`, the candidates exactly as `pending`
+ *   prints them, a blank line, then {@link CHECKPOINT_STEPS}. With a Race record pending, the second is `spp: <n> Race
+ *   records pending for <owner/repo>:`, the records exactly as `spp race pending` prints them, a blank line, then
+ *   {@link RACE_CHECKPOINT_STEPS}. When both print, one blank line separates them. An error (a checkout with no origin
+ *   remote, or a race log that cannot be read) writes one `spp feedback checkpoint: <message>` line to stderr and still
+ *   exits 0, so the `SessionStart` hook that runs it never fails.
  *
  *   Every form exits 1 on a usage error, with the usage on stderr.
  * @example
@@ -170,8 +189,11 @@ function checkpoint(): number {
     if (notCollecting()) return 0;
     const repo = currentRepo();
     const candidates = pendingCandidates(repo);
-    if (!candidates.length) return 0;
-    process.stdout.write(`spp: ${candidates.length} Skill feedback candidates pending for ${repo}:\n${candidates.map(pendingLine).join("")}\n${CHECKPOINT_STEPS}`);
+    const races = pendingRaces(repo);
+    const blocks = [];
+    if (candidates.length) blocks.push(`spp: ${candidates.length} Skill feedback candidates pending for ${repo}:\n${candidates.map(pendingLine).join("")}\n${CHECKPOINT_STEPS}`);
+    if (races.length) blocks.push(`spp: ${races.length} Race records pending for ${repo}:\n${races.map(raceLine).join("")}\n${RACE_CHECKPOINT_STEPS}`);
+    process.stdout.write(blocks.join("\n"));
   } catch (e) {
     process.stderr.write(`spp feedback checkpoint: ${e instanceof Error ? e.message : String(e)}\n`);
   }
@@ -194,10 +216,13 @@ function submission(value: string | undefined): number {
   return 0;
 }
 
-// Filing never runs in a worker and needs what recording needs: the reason it may not, or null when it may. The
-// recording gate's reason is mapped, never worked out again. Skipping posts nothing, so it is not gated.
 const NOT_FILED = { CI: "not filed: CI", "Self-improvement mode is Off": OFF, "not an attended session": "not filed: not an Attended session" } as const;
-function notFiling(): string | null {
+/**
+ * @internal Filing never runs in a worker and needs what recording needs: the reason it may not, or null when it may.
+ * The recording gate's reason is mapped, never worked out again. Skipping posts nothing, so it is not gated.
+ * `spp race file` shares it.
+ */
+export function notFiling(): string | null {
   if (workerTicket(process.cwd()) !== null) return "not filed: a worker never files";
   const why = notCollecting();
   return why && NOT_FILED[why];
@@ -221,14 +246,17 @@ async function epicRepos(arg: string): Promise<string[]> {
   return Array.isArray(data.repos) ? data.repos.filter((r): r is string => typeof r === "string") : [];
 }
 
-const isPrivate = async (repo: string) => (JSON.parse(await runGh(["repo", "view", repo, "--json", "isPrivate"])) as { isPrivate?: boolean }).isPrivate === true;
+/** @internal Whether GitHub marks `repo` private. */
+export const isPrivate = async (repo: string) => (JSON.parse(await runGh(["repo", "view", repo, "--json", "isPrivate"])) as { isPrivate?: boolean }).isPrivate === true;
 const issueUrl = (n: number) => `https://github.com/${FEEDBACK_REPO}/issues/${n}`;
 // The maker the tally comment's trailer records.
 const TALLY_BY = { skill: "feedback" };
 
-// Whether spp may act on what this author wrote (ADR 0009), as `find` decides it: the gh user is asked only when the
-// association does not settle it.
-const trusted = async (login: string | null, association: string) =>
+/**
+ * @internal Whether spp may act on what this author wrote (ADR 0009), as `find` decides it: the gh user is asked only
+ * when the association does not settle it.
+ */
+export const trusted = async (login: string | null, association: string) =>
   trustedAuthor(login, association, TRUSTED_ASSOCIATIONS.includes(association) ? null : await viewerLogin());
 
 type Group = { number: number; url: string; author: string };

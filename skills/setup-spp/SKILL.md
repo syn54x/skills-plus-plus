@@ -38,7 +38,8 @@ Build the change list by comparing what step 1 found with what [`BLOCKS.md`](BLO
 3. **Submission mode** (Auto or Review), only when step 3 will write the `Self-improvement mode:` line (a new block, or a block without that line) and the chosen mode is not Off. `spp feedback submission` prints Review both when unset and when chosen, so asking only alongside the new line keeps a second run quiet. When the repo is private and the person picks Auto, say that Auto acts as Review here. Show the current value from step 1 as the existing setting, and say the choice is kept for this repo only.
 4. **The Laws line**, as `BLOCKS.md` describes it: the default list first, then one question about any other binding document.
 5. **Panel thresholds**, only when the person has said they want their own; otherwise leave the line out.
-6. **Domain docs layout**, only when a `GLOSSARY-MAP.md` or several glossaries suggest more than one context.
+6. **Review race** (`main` or `all`), only when the person has said they want one; otherwise leave the line out.
+7. **Domain docs layout**, only when a `GLOSSARY-MAP.md` or several glossaries suggest more than one context.
 
 Mode, Sizes and the label set are never asked: Mode follows the owner type, and the label set is fixed. An answer the existing block already holds is kept without asking, which is what makes a second run quiet.
 
@@ -54,7 +55,7 @@ Write only after the person confirms, and only the entries that were shown:
 2. Write or rewrite the Routing block from `BLOCKS.md`, replacing what lies between the markers and never adding a second block. When step 2 asked the Submission mode, store the answer with `spp feedback submission <Auto|Review>`; otherwise leave it alone.
 3. Add the domain docs section when it is missing. Create no glossary or ADR file; `domain-modeling` does that when a term or a decision is settled.
 
-Done when `gh label list` shows every label in the table, and re-reading the block shows each field line in the form `BLOCKS.md` gives: Mode exactly `org` or `labels-only`, and any Panel token one of `tickets>=N`, `size:L`, `no-size-L`, `lines>=N`.
+Done when `gh label list` shows every label in the table, and re-reading the block shows each field line in the form `BLOCKS.md` gives: Mode exactly `org` or `labels-only`, any Panel token one of `tickets>=N`, `size:L`, `no-size-L`, `lines>=N`, and any Review race value one of `off`, `main`, `all`.
 
 ## 4. Offer ponytail
 

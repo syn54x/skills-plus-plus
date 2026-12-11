@@ -1,0 +1,5 @@
+{
+  "api repos/{owner}/{repo}/issues/200/comments --paginate --jq .[] | [.id, .body, .user.login, .author_association] | @json": {
+    "stdout": "[701,\"<!-- sdd-wave -->\\n(rendered)\\n<!-- sdd-data: eyJ3YXZlcyI6W3sibiI6MSwidGlja2V0cyI6WzEwMSwxMDJdLCJ3b3JrZXJzIjpbIncxIiwidzIiXSwic3RhcnRlZCI6IjIwMjYtMTAtMjVUMDk6MDA6MDBaIiwiZWRnZXMiOltdLCJwcnMiOnt9fV0sInBhbmVsIjpbXSwib3V0Y29tZXMiOlt7ImdhdGUiOiJzbGljZSIsInByIjoiaHR0cHM6Ly9naXRodWIuY29tL2FjbWUvc2hvcC9wdWxsLzMxIiwicm91bmQiOjEsImZpbmRpbmdzIjpbeyJpZCI6IkYxIiwic2V2ZXJpdHkiOiJpbXBvcnRhbnQiLCJ0aXRsZSI6Ik9sZCBzbGljZSIsIm91dGNvbWUiOiJjb25maXJtZWQifV19LHsiZ2F0ZSI6Im1haW4iLCJwciI6Imh0dHBzOi8vZ2l0aHViLmNvbS9hY21lL3Nob3AvcHVsbC80MCIsInJvdW5kIjoxLCJmaW5kaW5ncyI6W3siaWQiOiJGMSIsInNldmVyaXR5IjoibWlub3IiLCJ0aXRsZSI6IlN0YWxlIiwib3V0Y29tZSI6InJlZnV0ZWQifSx7ImlkIjoiRjIiLCJzZXZlcml0eSI6Im1pbm9yIiwidGl0bGUiOiJTdGFsZSB0d28iLCJvdXRjb21lIjoiY29uZmlybWVkIn0seyJpZCI6IkYzIiwic2V2ZXJpdHkiOiJtaW5vciIsInRpdGxlIjoiU3RhbGUgdGhyZWUiLCJvdXRjb21lIjoiY29uZmlybWVkIn1dfV19 -->\",\"maint\",\"OWNER\"]\n"
+  }
+}

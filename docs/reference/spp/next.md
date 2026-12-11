@@ -119,4 +119,5 @@ One next action of the build.
 | <a id="property-tickets"></a> `tickets?` | `string`[] | The tickets it is about, for `dispatch`, `gate`, `fix`, `hand-back` and `merge`; a Fix pull request's is its Sub-issue, when attributed. |
 | <a id="property-pr"></a> `pr?` | `string` | The pull request URL it is about. |
 | <a id="property-panel"></a> `panel?` | `boolean` | On `main-gate`: whether the Epic is large enough for the review panel. |
+| <a id="property-raced"></a> `raced?` | `boolean` | On `gate`, and on `main-gate` when it carries `pr`: whether the gate is raced, so `building` runs `review-next` beside today's review. A `gate` (the Slice gate, for a slice or a Fix pull request) is raced under `Review race: all`; a `main-gate` under `main` or `all`. Absent on every other action. |
 | <a id="property-reason"></a> `reason` | `string` | Why, in a sentence. |

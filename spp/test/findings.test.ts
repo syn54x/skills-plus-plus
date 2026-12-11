@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { mergeFindings, panelVerdict, parsePersonaFindings, type PersonaFindings, type Readings, type Severity } from "../src/findings.ts";
+import { firstOutcome, mergeFindings, panelVerdict, parsePersonaFindings, parseRacedFindings, type PersonaFindings, type Readings, type Severity } from "../src/findings.ts";
 import { runsFile, signalsFile } from "../src/signals.ts";
 import { assertCase, runCase } from "./harness.ts";
 
@@ -243,6 +243,196 @@ describe("verdict flags", () => {
       const r = await runCase("findings", caseDir(["merge", ...bad, "a.json"]));
       assert.equal(r.code, 2, bad.join(" "));
     }
+  });
+});
+
+// --verified: the Verify pass's answers, one per line, decide which Critical and Important findings count.
+describe("--verified", () => {
+  test("refuted Critical and Important findings with an unanswered Minor one give MERGE, and one confirmed Critical gives FIX FIRST", async () => {
+    await assertCase("findings", fixture("verified-refuted")); // expected.json holds the whole output
+    await assertCase("findings", fixture("verified-confirmed"));
+  });
+
+  test("the text view ends each answered finding with its Verify line and adds the Verified tally", async () => {
+    await assertCase("findings", fixture("verified-text")); // expected.txt
+  });
+
+  test("--verdict with a Critical finding refuted and an Important one unanswered exits 0 with HUMAN DECISION", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "spp-verified-"));
+    writeFileSync(join(dir, "args"), "merge\n--verified\nanswers.jsonl\n--verdict\n1\n--spec\npass\n--coherence\npass\n--verify\npass\n--checks\npass\na.json\n");
+    writeFileSync(join(dir, "answers.jsonl"), JSON.stringify({ id: "F1", title: "Divides by zero", answer: "REFUTED", evidence: "src/a.ts:8 guards it" }) + "\n");
+    writeFileSync(join(dir, "a.json"), JSON.stringify({ persona: "correctness", findings: [
+      { file: "src/a.ts", line: 10, title: "Divides by zero", severity: "critical", confidence: 90, body: "a" },
+      { file: "src/b.ts", line: 5, title: "Retry is unbounded", severity: "important", confidence: 90, body: "b" },
+    ] }));
+    const r = await runCase("findings", dir);
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(r.stderr, "");
+    assert.doesNotMatch(r.stdout, /F2[^\n]*\n\s*Verify:/);
+    assert.equal(r.stdout.trimEnd().split("\n").at(-1), "Verdict: HUMAN DECISION");
+  });
+
+  test("a malformed answers file exits 1 naming it, with nothing on stdout", async () => {
+    const answer = (id: string, title: string, answer = "REFUTED", evidence = "src/a.ts:8 guards it") => JSON.stringify({ id, title, answer, evidence });
+    const bad: [string, string[]][] = [
+      ["not JSON", ["{not json"]],
+      ["answer MAYBE", [answer("F1", "Divides by zero", "MAYBE")]],
+      ["empty evidence", [answer("F1", "Divides by zero", "REFUTED", "")]],
+      ["a Minor finding's id", [answer("F3", "Comment has a typo")]],
+      ["an id no finding has", [answer("F9", "Divides by zero")]],
+      ["a title that differs", [answer("F1", "Divides by one")]],
+      ["one id answered twice", [answer("F1", "Divides by zero"), answer("F1", "Divides by zero", "CONFIRMED")]],
+    ];
+    for (const [what, lines] of bad) {
+      const dir = mkdtempSync(join(tmpdir(), "spp-verified-"));
+      writeFileSync(join(dir, "args"), "merge\n--verified\nanswers.jsonl\na.json\n");
+      writeFileSync(join(dir, "answers.jsonl"), lines.join("\n") + "\n");
+      writeFileSync(join(dir, "a.json"), JSON.stringify({ persona: "correctness", findings: [
+        { file: "src/a.ts", line: 10, title: "Divides by zero", severity: "critical", confidence: 90, body: "a" },
+        { file: "src/b.ts", line: 5, title: "Retry is unbounded", severity: "important", confidence: 90, body: "b" },
+        { file: "src/c.ts", line: 1, title: "Comment has a typo", severity: "minor", confidence: 90, body: "c" },
+      ] }));
+      const r = await runCase("findings", dir);
+      assert.equal(r.code, 1, what);
+      assert.equal(r.stdout, "", what);
+      assert.match(r.stderr, /answers\.jsonl/, what);
+    }
+  });
+});
+
+// --race: today's findings and review-next's in one list, each marked with the review that raised it.
+describe("--race", () => {
+  type Spot = { line: number; file?: string; title?: string; severity?: string; verify?: string };
+  type Raced = {
+    id: string; line: number; severity: string; title: string; body: string; source: string; next?: string[]; shares?: string; verify?: { answer: string };
+  };
+  const RACE = ["merge", "review.json", "--json", "--race", "next.json"];
+  // A case directory: today's findings in review.json, review-next's merged list (ids F1, F2, ...) in next.json.
+  function raceDir(today: Spot[], next: Spot[], args = RACE): string {
+    const dir = mkdtempSync(join(tmpdir(), "spp-race-"));
+    const base = (f: Spot) => ({ file: "src/a.ts", title: "t", severity: "important", ...f });
+    writeFileSync(join(dir, "args"), args.join("\n") + "\n");
+    writeFileSync(join(dir, "review.json"), JSON.stringify({ persona: "review", findings: today.map((f) => ({ ...base(f), confidence: 100, body: "b" })) }));
+    writeFileSync(join(dir, "next.json"), JSON.stringify({ findings: next.map(({ verify, ...f }, i) => ({ id: `F${i + 1}`, ...base(f), body: "n", ...(verify && { verify: { answer: verify, evidence: "e" } }) })) }));
+    return dir;
+  }
+  async function race(today: Spot[], next: Spot[]): Promise<Raced[]> {
+    const r = await runCase("findings", raceDir(today, next));
+    assert.equal(r.code, 0, r.stderr);
+    return (r.json as { findings: Raced[] }).findings;
+  }
+
+  test("the race fixture lists today's findings first with their source, then review-next's unshared one as N2", async () => {
+    await assertCase("findings", fixture("race")); // expected.json holds the whole output
+  });
+
+  test("a review-next finding shares today's place when fewer than 5 lines away on the same file under the same tag", async () => {
+    const cases: [Spot, boolean][] = [
+      [{ line: 14 }, true], [{ line: 15 }, false], [{ line: 6 }, true], [{ line: 5 }, false],
+      [{ line: 10, file: "src/b.ts" }, false], [{ line: 11, title: "ticket-mandated: t" }, false],
+    ];
+    for (const [spot, shared] of cases) {
+      const found = await race([{ line: 10 }], [spot]);
+      assert.deepEqual(found.map((f) => [f.id, f.source, f.next, f.shares]), [["F1", shared ? "both" : "review", shared ? ["N1"] : undefined, undefined], ["N1", "review-next", undefined, shared ? "F1" : undefined]], JSON.stringify(spot));
+    }
+  });
+
+  test("the nearest of today's findings takes a review-next finding, and a tie goes to the lower id", async () => {
+    const nearer = await race([{ line: 8 }, { line: 14 }], [{ line: 12 }]);
+    assert.deepEqual(nearer.map((f) => [f.id, f.line, f.source, f.next, f.shares]), [["F1", 8, "review", undefined, undefined], ["F2", 14, "both", ["N1"], undefined], ["N1", 12, "review-next", undefined, "F2"]]);
+    const tie = await race([{ line: 8 }, { line: 14 }], [{ line: 11 }]);
+    assert.deepEqual(tie.map((f) => [f.id, f.source, f.next, f.shares]), [["F1", "both", ["N1"], undefined], ["F2", "review", undefined, undefined], ["N1", "review-next", undefined, "F1"]]);
+  });
+
+  test("two review-next findings on one of today's are each their own entry sharing it, with their own answer", async () => {
+    const found = await race([{ line: 9 }], [{ line: 6, verify: "REFUTED" }, { line: 12, verify: "CONFIRMED" }]);
+    assert.deepEqual(found.map((f) => [f.id, f.line, f.source, f.next, f.shares, f.verify?.answer]), [
+      ["F1", 9, "both", ["N1", "N2"], undefined, undefined],
+      ["N1", 6, "review-next", undefined, "F1", "REFUTED"],
+      ["N2", 12, "review-next", undefined, "F1", "CONFIRMED"],
+    ]);
+  });
+
+  // #569 F4: a fold kept only today's facts, so a confirmed Critical beside today's Minor vanished from the fix round.
+  test("a CONFIRMED review-next Critical beside today's Minor is its own entry with its own severity, words and answer", async () => {
+    const dir = raceDir([{ line: 10, severity: "minor", title: "name is unclear" }], [{ line: 12, severity: "critical", title: "retry drops the write", verify: "CONFIRMED" }]);
+    writeFileSync(join(dir, "args"), [...RACE, "--verdict", "1", "--spec", "pass", "--coherence", "pass", "--verify", "pass", "--checks", "pass"].join("\n") + "\n");
+    const r = await runCase("findings", dir);
+    assert.equal(r.code, 0, r.stderr);
+    const out = r.json as { findings: Raced[]; counts: { severity: unknown }; verdict: string };
+    assert.deepEqual(out.findings.map((f) => [f.id, f.severity, f.title, f.body, f.source, f.next, f.verify]), [
+      ["F1", "minor", "name is unclear", "b", "both", ["N1"], undefined],
+      ["N1", "critical", "retry drops the write", "n", "review-next", undefined, { answer: "CONFIRMED", evidence: "e" }],
+    ]);
+    assert.equal(out.findings[1].shares, "F1");
+    assert.deepEqual(out.counts.severity, { critical: 0, important: 0, minor: 1 });
+    assert.equal(out.verdict, "MERGE"); // today's verdict counts today's findings only
+  });
+
+  test("--verdict with --race gives the verdict the same call gives without --race", async () => {
+    const verdict = ["--verdict", "1", "--spec", "pass", "--coherence", "pass", "--verify", "pass", "--checks", "pass"];
+    const cases: [Spot[], Spot[], string][] = [
+      [[{ line: 10, severity: "minor" }], [{ line: 3, file: "src/z.ts", severity: "critical", verify: "CONFIRMED" }], "MERGE"],
+      [[{ line: 10 }], [{ line: 10, verify: "REFUTED" }], "HUMAN DECISION"],
+    ];
+    for (const [today, next, expected] of cases) {
+      const raced = await runCase("findings", raceDir(today, next, [...RACE, ...verdict]));
+      const alone = await runCase("findings", raceDir(today, next, ["merge", "review.json", "--json", ...verdict]));
+      assert.equal(raced.code, 0, raced.stderr);
+      assert.equal((raced.json as { verdict: string }).verdict, expected);
+      assert.equal((alone.json as { verdict: string }).verdict, expected);
+    }
+  });
+
+  test("--race without --json, or with --verified, exits 2 with the usage and nothing on stdout", async () => {
+    for (const args of [["merge", "review.json", "--race", "next.json"], [...RACE, "--verified", "v.jsonl"]]) {
+      const r = await runCase("findings", raceDir([{ line: 10 }], [], args));
+      assert.equal(r.code, 2, args.join(" "));
+      assert.match(r.stderr, /usage: spp findings merge/);
+      assert.equal(r.stdout, "");
+    }
+  });
+
+  test("an unusable --race file exits 1 naming it, with nothing on stdout", async () => {
+    const bad: [string, string | null][] = [
+      ["a missing path", null],
+      ["not JSON", "{not json"],
+      ["no findings list", "{}"],
+      ["a finding with no id", JSON.stringify({ findings: [{ file: "src/a.ts", line: 1, title: "t", severity: "minor", body: "b" }] })],
+      ["a verify answer of MAYBE", JSON.stringify({ findings: [{ id: "F1", file: "src/a.ts", line: 1, title: "t", severity: "minor", body: "b", verify: { answer: "MAYBE", evidence: "e" } }] })],
+    ];
+    for (const [what, content] of bad) {
+      const dir = raceDir([{ line: 10 }], []);
+      const file = join(dir, "next.json");
+      if (content === null) writeFileSync(join(dir, "args"), ["merge", "review.json", "--json", "--race", "gone.json"].join("\n") + "\n");
+      else writeFileSync(file, content);
+      const r = await runCase("findings", dir);
+      assert.equal(r.code, 1, what);
+      assert.equal(r.stdout, "", what);
+      assert.match(r.stderr, content === null ? /gone\.json/ : /next\.json/, what);
+    }
+  });
+});
+
+// #569 F6 and R2-F3: the one reader of the --race output, which spp wave outcomes and spp race note both call.
+describe("parseRacedFindings", () => {
+  const raced = (f: Record<string, unknown>) => ({ id: "F1", file: "a.ts", line: 1, title: "t", severity: "minor", personas: [], body: "b", source: "review", ...f });
+  const pair = [raced({ source: "both", next: ["N1"] }), raced({ id: "N1", line: 3, severity: "critical", source: "review-next", shares: "F1", verify: { answer: "REFUTED", evidence: "e" } })];
+
+  test("an empty list is no findings, and a shared pair is two entries, each with its own first outcome", () => {
+    assert.deepEqual(parseRacedFindings({ findings: [] }, "m.json"), []);
+    const found = parseRacedFindings({ findings: [...pair, raced({ id: "N2", source: "review-next", verify: { answer: "CONFIRMED", evidence: "e" } })] }, "m.json");
+    assert.deepEqual(found.map((f) => [f.id, f.source, f.next, f.shares, firstOutcome(f)]), [["F1", "both", ["N1"], undefined, "raised"], ["N1", "review-next", undefined, "F1", "refuted"], ["N2", "review-next", undefined, undefined, "confirmed"]]);
+  });
+
+  test("a bad entry, or a next and a shares that do not name each other, throws an Error that starts with the file", () => {
+    const [f1, n1] = pair;
+    const bad = [
+      [raced({ line: undefined })], [raced({ severity: undefined })], [raced({ source: "panel" })], [raced({ id: "X1" })], [raced({ verify: { answer: "MAYBE", evidence: "e" } })],
+      [raced({ source: "both", next: "N1" }), n1], [raced({ source: "both", next: ["F1"] })], [raced({ source: "both" })], [raced({ next: ["N1"] }), n1],
+      [f1], [n1], [f1, { ...n1, shares: "F2" }], [f1, { ...n1, source: "both" }], [{ ...f1, shares: "F1" }, n1], [f1, n1, { ...n1, id: "N2", shares: "F1" }],
+    ];
+    for (const list of bad) assert.throws(() => parseRacedFindings({ findings: list }, "m.json"), /^Error: m\.json: /, JSON.stringify(list));
   });
 });
 

@@ -1,0 +1,1 @@
+{"id":"F1","title":"Unescaped input","answer":"CONFIRMED","evidence":"grep -n innerHTML src/a.ts: 7: el.innerHTML = name"}

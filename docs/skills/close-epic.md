@@ -1,6 +1,6 @@
 ## What it does
 
-`close-epic` finishes an Epic after you merge its integration branch. It checks that the work is really done, posts two comments on the Epic (a retro of the numbers and a summary of what shipped and what was learned), confirms the Spec deltas landed, offers you the pending Skill feedback (or files it, if your Submission mode is Auto), and closes the Epic if the merge has not already done so.
+`close-epic` finishes an Epic after you merge its integration branch. It checks that the work is really done, posts two comments on the Epic (a retro of the numbers and a summary of what shipped and what was learned), confirms the Spec deltas landed, offers you the pending Skill feedback (or files it, if your Submission mode is Auto), and closes the Epic if the merge has not already done so. The same step offers the pending Race record of each raced pull request, with the same answers: file, skip or later.
 
 Its numbers are computed by the `spp` tool from GitHub alone: the gate's verdicts on each Sub-issue's pull request and on the Epic's Fix pull requests (counted in a tally of their own beside the Sub-issues' rounds), the Hand-back label events, the panel rounds recorded on the Epic (one for each pull request and round, so every pull request of a Multi-repo epic counts), and ponytail's findings when it ran. Nothing depends on the session that built the Epic, so you can run it days later, on another machine. Where an input is missing, the retro says **not found** rather than 0, because a missing input that reads as zero looks like a clean Epic.
 
@@ -34,7 +34,7 @@ A zero claims the thing did not happen; "not found" says the record that would s
 Each finding in a failed gate verdict is tagged with the Law it cites, and `spp retro` totals them per tag. The skill then splits those totals in two. Findings citing a Law the worker was given (the Epic, the Sub-issue, a cited document, a skill rule, or a file on your Laws line) mean the worker was given the rule but still broke it. Findings citing a repo file outside the Laws line mean no one told the worker to read it, and the fix is one line in the Routing block.
 
 **What leaves my repo?**
-Only Skill feedback issues on `syn54x/skills-plus-plus`, one per skill step and category, each with a tally comment from you for every repo you file from. spp adds your tally only to an issue a maintainer or you opened, never to a stranger's. Two settings decide what they say and who files them. Your repo's Self-improvement mode (the `Self-improvement mode:` line of the Routing block) sets what an issue may contain:
+Skill feedback issues on `syn54x/skills-plus-plus`, one per skill step and category, each with a tally comment from you for every repo you file from. spp adds your tally only to an issue a maintainer or you opened, never to a stranger's. When your repo runs a Review race, Race records leave too: one comment from you per raced pull request, on one `Race records:` issue per repo, holding each review's verdicts and cost and each finding's source, severity and outcome, filed by `spp race file` under the same rules. Two settings decide what they say and who files them. Your repo's Self-improvement mode (the `Self-improvement mode:` line of the Routing block) sets what an issue may contain:
 
 | Self-improvement mode | What an issue may contain |
 | --- | --- |

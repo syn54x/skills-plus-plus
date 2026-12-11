@@ -1,0 +1,20 @@
+{
+  "findings": [
+    {
+      "id": "F1",
+      "file": "src/a.ts",
+      "line": 7,
+      "title": "Unescaped input",
+      "severity": "critical",
+      "personas": ["security"],
+      "body": "a",
+      "verify": { "answer": "CONFIRMED", "evidence": "grep -n innerHTML src/a.ts: 7: el.innerHTML = name" }
+    }
+  ],
+  "counts": {
+    "severity": { "critical": 1, "important": 0, "minor": 0 },
+    "persona": { "security": 1 },
+    "verify": { "confirmed": 1, "refuted": 0 }
+  },
+  "verdict": "FIX FIRST"
+}

@@ -124,7 +124,7 @@ Returning a **Sub-issue** to a person or a queue: a worker stopping without a pu
 _Avoid_: escalation (a grilling term), unclaim (only the mark half)
 
 **Marker comment**:
-An issue comment spp owns, found by the hidden marker on its first line and rewritten in place: the progress comment on a **Sub-issue**, the plan and wave comments on an **Epic**. The lines above are for people; the base64 data trailer on its last line is what `spp` reads back, and only from the gh user or an author GitHub marks OWNER, MEMBER or COLLABORATOR.
+An issue comment spp owns, found by the hidden marker on its first line and rewritten in place: the progress comment on a **Sub-issue**, the plan and wave comments on an **Epic**. The lines above are for people; the base64 data trailer on its last line is what `spp` reads back, and only from the gh user or an author GitHub marks OWNER, MEMBER or COLLABORATOR (save that `spp race totals` also counts every author's **Race records**, beside the trusted figures, as ADR 0009 records).
 _Avoid_: status comment, sticky comment
 
 **Note**:
@@ -144,6 +144,18 @@ The review of an **Epic**'s pull request to main. The panel runs on its own when
 **Fix pull request**:
 A pull request into an **Epic**'s integration branch that closes no **Sub-issue**, most often a worker's answer to **Main gate** findings, naming the **Sub-issue** it belongs to with `Refs`. It is gated and merged as a slice is, and the **Main gate** waits while one is open.
 _Avoid_: follow-up pull request, patch
+
+**Verify pass**:
+The step after a review that tries to refute each Critical and Important finding: a fresh read-only reviewer gets only the finding, the head and the diff, and answers CONFIRMED or REFUTED with a line or a command as evidence. Only confirmed findings count toward a verdict.
+_Avoid_: validation, double-check, second review
+
+**Review race**:
+Running `review-next` beside today's review on one pull request, at the **Main gate** or the **Slice gate**. Both sets of findings go to the author, and only today's review decides the gate.
+_Avoid_: horse race, shadow review, A/B test
+
+**Race record**:
+What one raced pull request reports back to spp: each finding's source, severity and outcome, and what each review cost, said as fully as the **Self-improvement mode** allows.
+_Avoid_: race report, telemetry
 
 **Persona**:
 One read-only panel reviewer with a fixed focus. The panel's findings are deduplicated by `spp findings merge`.

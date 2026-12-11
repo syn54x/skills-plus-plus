@@ -74,7 +74,8 @@ const PACKAGE = new URL(import.meta.url.endsWith(".ts") ? "../../package.json" :
 /** The running plugin's version, from `package.json`. */
 export const pluginVersion = (): string => (JSON.parse(readFileSync(PACKAGE, "utf8")) as { version: string }).version;
 
-const stateEnv = (env: NodeJS.ProcessEnv) => ({ XDG_STATE_HOME: env.XDG_STATE_HOME, HOME: env.HOME || homedir() });
+// The state directory's environment: XDG_STATE_HOME, and HOME falling back to the OS home.
+export const stateEnv = (env: NodeJS.ProcessEnv) => ({ XDG_STATE_HOME: env.XDG_STATE_HOME, HOME: env.HOME || homedir() });
 
 // The gate, evaluated once: why nothing would be recorded, in the order CI, Self-improvement mode, Attended session,
 // or else the checkout's repo (null with no GitHub origin, where the Attended check falls back to the harness
@@ -121,7 +122,7 @@ async function open<T extends { about?: string }>(input: Lazy<T>, env: NodeJS.Pr
 
 const failed = (e: unknown) => ({ failed: e instanceof Error ? e.message : String(e) });
 
-function append(file: string, line: unknown): void {
+export function append(file: string, line: unknown): void {
   mkdirSync(dirname(file), { recursive: true });
   appendFileSync(file, JSON.stringify(line) + "\n");
 }
@@ -179,7 +180,7 @@ export async function recordRun(
 }
 
 // A log's JSON lines; a torn or blank line is skipped, never fatal, and a missing file has none.
-function logLines<T>(file: string): Partial<T>[] {
+export function logLines<T>(file: string): Partial<T>[] {
   const out: Partial<T>[] = [];
   for (const line of existsSync(file) ? readFileSync(file, "utf8").split("\n") : []) {
     try {

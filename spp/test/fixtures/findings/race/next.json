@@ -1,0 +1,25 @@
+{
+  "findings": [
+    {
+      "id": "F1",
+      "file": "src/a.ts",
+      "line": 12,
+      "title": "Retry loop never stops",
+      "severity": "critical",
+      "personas": ["review-next"],
+      "body": "the loop has no exit on a 500",
+      "verify": { "answer": "CONFIRMED", "evidence": "src/a.ts:12 while (true) with no break" }
+    },
+    {
+      "id": "F2",
+      "file": "src/c.ts",
+      "line": 7,
+      "title": "Unescaped input",
+      "severity": "important",
+      "personas": ["review-next"],
+      "body": "name reaches innerHTML",
+      "verify": { "answer": "REFUTED", "evidence": "src/c.ts:5 escapes name first" }
+    }
+  ],
+  "counts": { "severity": { "critical": 1, "important": 1, "minor": 0 }, "persona": { "review-next": 2 }, "verify": { "confirmed": 1, "refuted": 1 } }
+}

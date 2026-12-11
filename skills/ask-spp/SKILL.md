@@ -66,6 +66,7 @@ The person can type any of these. Model-invoked skills also start on their own w
 | `/diagnosing-bugs` | Build | either | something is broken, flaky or slow and the cause is unknown |
 | `/review` | Review | either | one pull request needs its spec and quality verdicts |
 | `/review-panel` | Review | person | a pull request to main should be read from several angles |
+| `/review-next` | Review | either | the experimental review with a Verify pass is asked for by name (experimental) |
 | `/improve-architecture` | Review | person | path 4 |
 | `/test-audit` | Review | person | a suite carries tests that add no evidence (path 4) |
 | `/pr` | Ship | either | a pull request body is being written |
