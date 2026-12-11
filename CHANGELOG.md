@@ -1,5 +1,23 @@
 # @syn54x/spp
 
+## 2.11.0
+
+### Minor Changes
+
+- 19b2fc1: `building` runs a raced gate. Where your Routing block's `Review race:` line races a gate, `building` starts `review` and `review-next` on the same pull request together, each blind to the other, records both reviews' findings and a note of the round, and lets today's review alone decide. A passing pull request merges and you are shown `review-next`'s findings; a failing one goes to its worker in one fix message holding both reviews' findings, each marked `review`, `review-next` or `both`, with any finding `review-next`'s verifier refuted left out.
+- c883ef4: `spp findings merge --race <file>` puts a raced gate's two reviews in one list: today's findings print first as before, `review-next`'s findings that land on the same file within 5 lines under the same title tag fold into them, and every finding says which review raised it (`review`, `review-next` or `both`). The verdict still counts today's review alone. `spp wave <epic> outcomes --merged` on that list records every finding with its source, file and line, gives an unanswered one the outcome `raised`, and takes `--set N2=dismissed` for a finding only `review-next` raised, so you can see per gate and round which review found what.
+- 31aa93f: `spp findings merge --verified <answers.jsonl>` reads the Verify pass's answers, one CONFIRMED or REFUTED per Critical or Important finding: a confirmed finding counts toward the verdict, a refuted one counts toward no verdict, a finding with no answer counts as before, and the output gains confirmed and refuted tallies.
+- 3d39991: `spp feedback checkpoint` offers pending Race records after the Skill feedback candidates, and `spp race` gains `pending` and `skip`.
+- 2d6095c: `spp race` reports each raced pull request back to spp: `spp race note` keeps one raced round's verdicts, cost and findings in a local race log, and `spp race file <pull request URL>` builds the pull request's Race record and files it, under the Skill feedback rules, as your comment on one `Race records:` issue per repo on syn54x/skills-plus-plus.
+- 92f694e: `spp race totals` prints, for the Slice gate and the Main gate, how many Race records are filed and, per review, the fixed findings, the false alarms and the cost summed over them, so you can see how `review` and `review-next` compare. It computes no pass bar.
+- b0321c3: The experimental `review-next` skill and its `reviewer-next` agent ship. `review-next` reviews a pull request with one fresh reviewer and sends each Critical and Important finding through a Verify pass, so only a confirmed finding fails a verdict. It decides no gate: it writes no verdict Marker, records no outcomes, and marks every comment it posts as experimental. `review` is unchanged.
+- 1c41608: A repo opts in to a Review race with a `- Review race: main` or `- Review race: all` line in its Routing block. `spp preflight --json` prints it as `reviewRace` (`off` when the line is absent), and `spp next` marks each gate it races with `raced`.
+- 73ab4b0: `spp wave <epic> outcomes` records each review finding's outcome (confirmed, refuted, fixed or dismissed) per gate, pull request and round on the Epic's wave comment, so a hit rate can be computed over Epics.
+
+### Patch Changes
+
+- b76541e: `spp race totals` counts one pull request's Race record once even when it was filed on two issues, prints each review's figures twice (from trusted authors, then from everyone), and ends with a line saying what the fixed and false-alarm columns hold.
+
 ## 2.10.0
 
 ### Minor Changes
