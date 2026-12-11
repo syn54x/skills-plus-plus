@@ -28,15 +28,13 @@
  *   the `--json` output of `spp findings merge ... --verified` and records each finding that carries `verify` as
  *   `confirmed` or `refuted`; a finding with no `verify` (a Minor one) is not recorded. A raced gate's `--merged`
  *   file, the output of `spp findings merge ... --race`, is told by a `source` on any finding: every finding in it is
- *   recorded, Minor ones included, with its `source` (`review`, `review-next` or `both`), `file`, `line` and, on a
- *   shared finding, the `N<n>` ids it took in `next` and, in `nextFindings`, review-next's side of each with its own
- *   `id`, `severity`, `title`, `outcome` and `line`. Each side's outcome follows its own answer: `confirmed` or
- *   `refuted` when it carries `verify` and `raised` when it does not, so a review-next answer never marks today's
- *   finding. The file is read as `spp findings merge` writes it, and an entry missing a field, any other `source` or
+ *   recorded, Minor ones included, one entry per finding, with its `source` (`review`, `review-next` or `both`),
+ *   `file`, `line`, and the pairing at a shared place: `next` on today's `both` finding, `shares` on each `review-next`
+ *   finding there. Each finding's outcome follows its own answer: `confirmed` or `refuted` when it carries `verify` and
+ *   `raised` when it does not, so a review-next answer never marks today's finding. The file is read as `spp findings merge` writes it, and an entry missing a field, any other `source` or
  *   any other answer exits 1 naming the file. `--set` marks findings already
- *   recorded for that gate, pull request and round `fixed` or `dismissed`, by `F<n>` or by `N<n>`: an `N<n>` names
- *   the recorded finding with that id or review-next's side with that id in a shared finding's `nextFindings` (on an
- *   entry recorded before `nextFindings`, the shared finding whose `next` holds it). A `--merged` write replaces the
+ *   recorded for that gate, pull request and round `fixed` or `dismissed`, by their id, `F<n>` or `N<n>`, each finding
+ *   alone. A `--merged` write replaces the
  *   whole entry with the same gate, `pr` and round, and a `--set` write changes only the findings it names. A `--set`
  *   that changes an outcome on a raced entry also appends a line to the checkout's race log, so the pull request's
  *   Race record is pending again (`spp race pending`) and the next `spp race file` rebuilds it from the outcomes now
@@ -84,10 +82,9 @@ without it a round is keyed among the rounds with no PR; a round shown but never
 wave outcomes records each finding's outcome at one gate (slice or main) on one pull request in one round: --merged takes the
 --json output of spp findings merge ... --verified and records every verified finding as confirmed or refuted, replacing
 the entry with the same gate, --pr and --round; a raced gate's --merged file (the --race output, whose findings carry
-a source) records every finding with its source (review, review-next or both), file, line and next, and each shared
-finding's review-next sides in nextFindings, each side as confirmed, refuted, or raised when no verifier answered it;
---set marks findings already recorded fixed or dismissed, by F<n> or by an N<n> that is a review-next finding or a
-review-next side of a shared finding (at least one of --merged and --set is
+a source) records every finding, one entry each, with its source (review, review-next or both), file, line, and next or
+shares where two share a place, each as confirmed, refuted, or raised when no verifier answered it; --set marks
+findings already recorded fixed or dismissed by id, F<n> or N<n> (at least one of --merged and --set is
 needed, --pr takes the pull request URL, and a --merged file that cannot be used exits 1); a --set that changes a
 raced entry's outcome makes that pull request's Race record pending again, to be filed afresh;
 wave pr records the PR on the last wave whose tickets hold --ticket, in any of its forms (number, owner/repo#N, URL).
@@ -108,9 +105,8 @@ export type GateOutcomes = {
   round: number;
   /**
    * An entry is a raced gate's when its findings carry `source`; then each also carries `file` and `line`, and a
-   * `both` finding the `N<n>` ids it took in `next` and, in `nextFindings`, review-next's side of each with that side's
-   * own severity, title, line and outcome. A shared finding's own fields are today's side. `raised` means no verifier
-   * answered it and nobody has marked it yet.
+   * `both` finding names the `review-next` findings at its place in `next`, each of which names it back in `shares`.
+   * `raised` means no verifier answered it and nobody has marked it yet.
    */
   findings: {
     id: string;
@@ -119,9 +115,9 @@ export type GateOutcomes = {
     outcome: "raised" | "confirmed" | "refuted" | "fixed" | "dismissed";
     source?: Source;
     next?: string[];
+    shares?: string;
     file?: string;
     line?: number;
-    nextFindings?: { id: string; severity: Severity; title: string; outcome: "raised" | "confirmed" | "refuted" | "fixed" | "dismissed"; line: number }[];
   }[];
 };
 type WaveData = { waves: Wave[]; panel: Round[]; outcomes?: GateOutcomes[] };
@@ -153,8 +149,7 @@ function render(data: Data): string {
     ]),
     ...d.panel.map((p) => `Panel round ${p.round}${p.pr ? ` on ${p.pr.replace(PULL_URL, "$1#$2")}` : ""}: ${p.verdict} (${p.report ?? "unposted"})`),
     ...(d.outcomes ?? []).map((o) => {
-      // Outcomes count every side (a shared finding's review-next sides included); sources count the findings.
-      const n = (outcome: string) => o.findings.flatMap((f) => [f, ...(f.nextFindings ?? [])]).filter((f) => f.outcome === outcome).length;
+      const n = (outcome: string) => o.findings.filter((f) => f.outcome === outcome).length;
       const raced = o.findings.some((f) => f.source);
       const by = (source: Source) => `${source} ${o.findings.filter((f) => f.source === source).length}`;
       const tally = `${raced ? `raised ${n("raised")}, ` : ""}confirmed ${n("confirmed")}, refuted ${n("refuted")}, fixed ${n("fixed")}, dismissed ${n("dismissed")}`;
@@ -241,11 +236,10 @@ function recordedFindings(path: string): GateOutcomes["findings"] {
     throw bad(e instanceof Error ? e.message : String(e));
   }
   if (!Array.isArray(json?.findings)) throw bad("no findings array");
-  // Each side of a shared finding keeps its own outcome: review-next's answer never marks today's finding.
+  // Each finding keeps its own outcome: review-next's answer never marks today's finding.
   if ((json.findings as { source?: unknown }[]).some((f) => f?.source !== undefined)) {
     return parseRacedFindings(json, path).map((f) => ({
-      id: f.id, severity: f.severity, title: f.title, outcome: firstOutcome(f), source: f.source, ...(f.next && { next: f.next }), file: f.file, line: f.line,
-      ...(f.nextFindings && { nextFindings: f.nextFindings.map((n) => ({ id: n.id, severity: n.severity, title: n.title, outcome: firstOutcome(n), line: n.line })) }),
+      id: f.id, severity: f.severity, title: f.title, outcome: firstOutcome(f), source: f.source, ...(f.next && { next: f.next }), ...(f.shares && { shares: f.shares }), file: f.file, line: f.line,
     }));
   }
   type Entry = { id: string; severity: Severity; title: string; verify?: { answer?: unknown } | null };
@@ -279,12 +273,7 @@ function outcomesMerger(f: Record<string, string>, changed: () => void): (d: Wav
     const own = (o: GateOutcomes) => o.gate === gate && o.pr === pr && o.round === round;
     const entry: GateOutcomes = (recorded && { gate, pr, round, findings: recorded }) || list.find(own) || { gate, pr, round, findings: [] };
     for (const s of sets) {
-      // An N<n> is review-next's own finding, or its side of a shared finding; an entry recorded before nextFindings
-      // has only `next`, so the shared finding itself answers for it there.
-      const found =
-        entry.findings.find((x) => x.id === s.id) ??
-        entry.findings.flatMap((x) => x.nextFindings ?? []).find((n) => n.id === s.id) ??
-        entry.findings.find((x) => !x.nextFindings && x.next?.includes(s.id));
+      const found = entry.findings.find((x) => x.id === s.id);
       if (!found) throw new UsageError(`no finding ${s.id} recorded for ${gate} gate round ${round} on ${pr}`);
       if (found.outcome !== s.outcome && entry.findings.some((x) => x.source)) changed();
       found.outcome = s.outcome;

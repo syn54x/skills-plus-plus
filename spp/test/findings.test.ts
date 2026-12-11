@@ -304,8 +304,7 @@ describe("--verified", () => {
 describe("--race", () => {
   type Spot = { line: number; file?: string; title?: string; severity?: string; verify?: string };
   type Raced = {
-    id: string; line: number; severity: string; title: string; body: string; source: string; next?: string[]; verify?: { answer: string };
-    nextFindings?: { id: string; line: number; verify?: { answer: string } }[];
+    id: string; line: number; severity: string; title: string; body: string; source: string; next?: string[]; shares?: string; verify?: { answer: string };
   };
   const RACE = ["merge", "review.json", "--json", "--race", "next.json"];
   // A case directory: today's findings in review.json, review-next's merged list (ids F1, F2, ...) in next.json.
@@ -327,43 +326,45 @@ describe("--race", () => {
     await assertCase("findings", fixture("race")); // expected.json holds the whole output
   });
 
-  test("a review-next finding folds into today's when fewer than 5 lines away on the same file under the same tag", async () => {
-    const cases: [Spot, number][] = [
-      [{ line: 14 }, 1], [{ line: 15 }, 2], [{ line: 6 }, 1], [{ line: 5 }, 2],
-      [{ line: 10, file: "src/b.ts" }, 2], [{ line: 11, title: "ticket-mandated: t" }, 2],
+  test("a review-next finding shares today's place when fewer than 5 lines away on the same file under the same tag", async () => {
+    const cases: [Spot, boolean][] = [
+      [{ line: 14 }, true], [{ line: 15 }, false], [{ line: 6 }, true], [{ line: 5 }, false],
+      [{ line: 10, file: "src/b.ts" }, false], [{ line: 11, title: "ticket-mandated: t" }, false],
     ];
-    for (const [spot, length] of cases) {
+    for (const [spot, shared] of cases) {
       const found = await race([{ line: 10 }], [spot]);
-      assert.equal(found.length, length, JSON.stringify(spot));
-      if (length === 1) assert.deepEqual([found[0].source, found[0].next], ["both", ["N1"]], JSON.stringify(spot));
-      else assert.deepEqual(found.map((f) => [f.id, f.source]), [["F1", "review"], ["N1", "review-next"]], JSON.stringify(spot));
+      assert.deepEqual(found.map((f) => [f.id, f.source, f.next, f.shares]), [["F1", shared ? "both" : "review", shared ? ["N1"] : undefined, undefined], ["N1", "review-next", undefined, shared ? "F1" : undefined]], JSON.stringify(spot));
     }
   });
 
   test("the nearest of today's findings takes a review-next finding, and a tie goes to the lower id", async () => {
     const nearer = await race([{ line: 8 }, { line: 14 }], [{ line: 12 }]);
-    assert.deepEqual(nearer.map((f) => [f.id, f.line, f.source, f.next]), [["F1", 8, "review", undefined], ["F2", 14, "both", ["N1"]]]);
+    assert.deepEqual(nearer.map((f) => [f.id, f.line, f.source, f.next, f.shares]), [["F1", 8, "review", undefined, undefined], ["F2", 14, "both", ["N1"], undefined], ["N1", 12, "review-next", undefined, "F2"]]);
     const tie = await race([{ line: 8 }, { line: 14 }], [{ line: 11 }]);
-    assert.deepEqual(tie.map((f) => [f.id, f.source, f.next]), [["F1", "both", ["N1"]], ["F2", "review", undefined]]);
+    assert.deepEqual(tie.map((f) => [f.id, f.source, f.next, f.shares]), [["F1", "both", ["N1"], undefined], ["F2", "review", undefined, undefined], ["N1", "review-next", undefined, "F1"]]);
   });
 
-  test("two review-next findings on one of today's give one finding naming both, each keeping its own answer", async () => {
+  test("two review-next findings on one of today's are each their own entry sharing it, with their own answer", async () => {
     const found = await race([{ line: 9 }], [{ line: 6, verify: "REFUTED" }, { line: 12, verify: "CONFIRMED" }]);
-    assert.equal(found.length, 1);
-    assert.deepEqual(found[0].next, ["N1", "N2"]);
-    assert.equal(found[0].verify, undefined);
-    assert.deepEqual(found[0].nextFindings?.map((n) => [n.id, n.line, n.verify?.answer]), [["N1", 6, "REFUTED"], ["N2", 12, "CONFIRMED"]]);
+    assert.deepEqual(found.map((f) => [f.id, f.line, f.source, f.next, f.shares, f.verify?.answer]), [
+      ["F1", 9, "both", ["N1", "N2"], undefined, undefined],
+      ["N1", 6, "review-next", undefined, "F1", "REFUTED"],
+      ["N2", 12, "review-next", undefined, "F1", "CONFIRMED"],
+    ]);
   });
 
   // #569 F4: a fold kept only today's facts, so a confirmed Critical beside today's Minor vanished from the fix round.
-  test("a CONFIRMED review-next Critical folded into today's Minor keeps its own severity, words and answer beside today's", async () => {
+  test("a CONFIRMED review-next Critical beside today's Minor is its own entry with its own severity, words and answer", async () => {
     const dir = raceDir([{ line: 10, severity: "minor", title: "name is unclear" }], [{ line: 12, severity: "critical", title: "retry drops the write", verify: "CONFIRMED" }]);
     writeFileSync(join(dir, "args"), [...RACE, "--verdict", "1", "--spec", "pass", "--coherence", "pass", "--verify", "pass", "--checks", "pass"].join("\n") + "\n");
     const r = await runCase("findings", dir);
     assert.equal(r.code, 0, r.stderr);
     const out = r.json as { findings: Raced[]; counts: { severity: unknown }; verdict: string };
-    assert.deepEqual(out.findings.map((f) => [f.id, f.severity, f.title, f.body, f.source, f.next, f.verify]), [["F1", "minor", "name is unclear", "b", "both", ["N1"], undefined]]);
-    assert.deepEqual(out.findings[0].nextFindings, [{ id: "N1", line: 12, severity: "critical", title: "retry drops the write", body: "n", verify: { answer: "CONFIRMED", evidence: "e" } }]);
+    assert.deepEqual(out.findings.map((f) => [f.id, f.severity, f.title, f.body, f.source, f.next, f.verify]), [
+      ["F1", "minor", "name is unclear", "b", "both", ["N1"], undefined],
+      ["N1", "critical", "retry drops the write", "n", "review-next", undefined, { answer: "CONFIRMED", evidence: "e" }],
+    ]);
+    assert.equal(out.findings[1].shares, "F1");
     assert.deepEqual(out.counts.severity, { critical: 0, important: 0, minor: 1 });
     assert.equal(out.verdict, "MERGE"); // today's verdict counts today's findings only
   });
@@ -413,23 +414,25 @@ describe("--race", () => {
   });
 });
 
-// #569 F6: the one reader of the --race output, which spp wave outcomes and spp race note both call.
+// #569 F6 and R2-F3: the one reader of the --race output, which spp wave outcomes and spp race note both call.
 describe("parseRacedFindings", () => {
   const raced = (f: Record<string, unknown>) => ({ id: "F1", file: "a.ts", line: 1, title: "t", severity: "minor", personas: [], body: "b", source: "review", ...f });
-  const side = { id: "N1", line: 3, severity: "critical", title: "u", body: "n", verify: { answer: "REFUTED", evidence: "e" } };
+  const pair = [raced({ source: "both", next: ["N1"] }), raced({ id: "N1", line: 3, severity: "critical", source: "review-next", shares: "F1", verify: { answer: "REFUTED", evidence: "e" } })];
 
-  test("an empty list is no findings, and N ids, next and nextFindings are read with each side's first outcome", () => {
+  test("an empty list is no findings, and a shared pair is two entries, each with its own first outcome", () => {
     assert.deepEqual(parseRacedFindings({ findings: [] }, "m.json"), []);
-    const [both, alone] = parseRacedFindings({ findings: [raced({ source: "both", next: ["N1"], nextFindings: [side] }), raced({ id: "N2", source: "review-next", verify: { answer: "CONFIRMED", evidence: "e" } })] }, "m.json");
-    assert.deepEqual([firstOutcome(both), both.nextFindings?.map(firstOutcome), firstOutcome(alone)], ["raised", ["refuted"], "confirmed"]);
+    const found = parseRacedFindings({ findings: [...pair, raced({ id: "N2", source: "review-next", verify: { answer: "CONFIRMED", evidence: "e" } })] }, "m.json");
+    assert.deepEqual(found.map((f) => [f.id, f.source, f.next, f.shares, firstOutcome(f)]), [["F1", "both", ["N1"], undefined, "raised"], ["N1", "review-next", undefined, "F1", "refuted"], ["N2", "review-next", undefined, undefined, "confirmed"]]);
   });
 
-  test("a bad entry throws an Error that starts with the file", () => {
+  test("a bad entry, or a next and a shares that do not name each other, throws an Error that starts with the file", () => {
+    const [f1, n1] = pair;
     const bad = [
-      raced({ line: undefined }), raced({ severity: undefined }), raced({ source: "panel" }), raced({ id: "X1" }), raced({ verify: { answer: "MAYBE", evidence: "e" } }),
-      raced({ source: "both", next: "N1" }), raced({ source: "both", next: ["F1"] }), raced({ source: "both", next: ["N1"], nextFindings: [{ ...side, id: "F1" }] }), raced({ source: "both", next: ["N1"], nextFindings: [{ ...side, severity: "high" }] }),
+      [raced({ line: undefined })], [raced({ severity: undefined })], [raced({ source: "panel" })], [raced({ id: "X1" })], [raced({ verify: { answer: "MAYBE", evidence: "e" } })],
+      [raced({ source: "both", next: "N1" }), n1], [raced({ source: "both", next: ["F1"] })], [raced({ source: "both" })], [raced({ next: ["N1"] }), n1],
+      [f1], [n1], [f1, { ...n1, shares: "F2" }], [f1, { ...n1, source: "both" }], [{ ...f1, shares: "F1" }, n1], [f1, n1, { ...n1, id: "N2", shares: "F1" }],
     ];
-    for (const f of bad) assert.throws(() => parseRacedFindings({ findings: [f] }, "m.json"), /^Error: m\.json: /, JSON.stringify(f));
+    for (const list of bad) assert.throws(() => parseRacedFindings({ findings: list }, "m.json"), /^Error: m\.json: /, JSON.stringify(list));
   });
 });
 

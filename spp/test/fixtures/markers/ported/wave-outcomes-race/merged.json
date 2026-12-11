@@ -10,17 +10,7 @@
       "law": "CLAUDE.md#Checks",
       "body": "loops forever on a 500 · cap it at 3",
       "source": "both",
-      "next": ["N1"],
-      "nextFindings": [
-        {
-          "id": "N1",
-          "line": 12,
-          "severity": "critical",
-          "title": "Retry loop never stops",
-          "body": "the loop has no exit on a 500",
-          "verify": { "answer": "CONFIRMED", "evidence": "src/a.ts:12 while (true) with no break" }
-        }
-      ]
+      "next": ["N1"]
     },
     {
       "id": "F2",
@@ -31,6 +21,18 @@
       "personas": ["review"],
       "body": "rename x to retries",
       "source": "review"
+    },
+    {
+      "id": "N1",
+      "file": "src/a.ts",
+      "line": 12,
+      "title": "Retry loop never stops",
+      "severity": "critical",
+      "personas": ["review-next"],
+      "body": "the loop has no exit on a 500",
+      "verify": { "answer": "CONFIRMED", "evidence": "src/a.ts:12 while (true) with no break" },
+      "source": "review-next",
+      "shares": "F1"
     },
     {
       "id": "N2",
@@ -47,6 +49,6 @@
   "counts": {
     "severity": { "critical": 0, "important": 1, "minor": 1 },
     "persona": { "review": 2 },
-    "source": { "review": 1, "review-next": 1, "both": 1 }
+    "source": { "review": 1, "review-next": 2, "both": 1 }
   }
 }

@@ -132,7 +132,7 @@ spp race skip "$PR_URL"
 
 `building` runs `note` once per raced round, after both reviews return. It keeps the round in a local race log beside the Signal log and writes nothing to GitHub. Under `CI`, under Off or outside an Attended session it notes nothing and exits 0. `--merged` is the round's `spp findings merge ... --json --race` file. A cost flag left out is recorded as not recorded, never as 0.
 
-`file` builds one record from every round noted for the pull request. Each finding's outcome is the one the Epic's wave comment holds for its gate, pull request, round and id, else its note's. What the record holds depends on the lower of the checkout's mode and the pull request's repo's:
+`file` builds one record from every round noted for the pull request. Each finding's outcome is the one the Epic's wave comment holds for its gate, pull request, round and id, else its note's. Each finding is one entry, raised by one review: where both reviews raised one at a place, today's is `both` and review-next's is its own `review-next` entry with its own severity and outcome. What the record holds depends on the lower of the checkout's mode and the pull request's repo's:
 
 | Self-improvement mode | What a Race record holds |
 | --- | --- |
