@@ -34,7 +34,7 @@ Otherwise:
 
 When the reviewer's reply opens `Verify pass: <n> findings`, start one fresh read-only verifier per JSON line, all together. Each verifier's whole input is its one finding's JSON line, the head checkout path and the diff file path, as the reviewer agent's **A finding.** job reads them. Give it nothing else: not the other findings, not the reviewer's draft, not a worker's report, not your own view of the change.
 
-Then send the same reviewer the verifiers' replies as they came, one per line, and nothing else. Return what the reviewer finally returns.
+Then send the same reviewer the verifiers' replies as they came, one per line, and nothing else. Return what the reviewer finally returns. When its resumed run ends and no reply arrived, ask it once: send the same reviewer one message asking for its final reply. Start no second reviewer and write no verdict of your own.
 
 When you cannot start a verifier, send the reviewer `Verify pass: not run, <why>` instead.
 
