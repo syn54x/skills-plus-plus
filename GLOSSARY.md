@@ -150,7 +150,7 @@ The step after a review that tries to refute each Critical and Important finding
 _Avoid_: validation, double-check, second review
 
 **Review race**:
-Running `review-next` beside today's review on one pull request, at the **Main gate** or the **Slice gate**. Both sets of findings go to the author, and only today's review decides the gate.
+Running `review-next` beside today's review on one pull request, at the **Main gate**, the **Slice gate** or a **One-off**'s gate. Both sets of findings go to the author, and only today's review decides the gate.
 _Avoid_: horse race, shadow review, A/B test
 
 **Race record**:

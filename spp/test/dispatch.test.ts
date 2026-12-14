@@ -28,23 +28,26 @@ async function dispatch(dir: string, env: Record<string, string> = { CLAUDE_CODE
   }
 }
 
-// A case for `spp dispatch 12 <args>`: ticket 12 of Epic 197 in acme/app, held when `labels` says so, in a git
-// repository unless `repo` is false.
-function scratch(args: string[] = [], labels: string[] = ["ready-for-agent"], assignees: string[] = [], repo = true): string {
+// A case for `spp dispatch 12 <args>`: ticket 12 of Epic 197 in acme/app (a One-off when `parent` is false), held
+// when `labels` says so, in a git repository unless `repo` is false, under the `Review race:` line `race` (none when
+// undefined).
+function scratch(args: string[] = [], labels: string[] = ["ready-for-agent"], assignees: string[] = [], repo = true, parent = true, race?: string): string {
   const dir = mkdtempSync(join(tmpdir(), "spp-dispatch-"));
   if (repo) assert.equal(spawnSync("git", ["init", "-q"], { cwd: dir }).status, 0);
   const gh = {
-    "issue view 12 --json url,labels,assignees": {
-      stdout: { url: ISSUE + 12, labels: labels.map((name) => ({ name })), assignees: assignees.map((login) => ({ login })) },
+    "issue view 12 --json url,labels,assignees,parent": {
+      stdout: { url: ISSUE + 12, labels: labels.map((name) => ({ name })), assignees: assignees.map((login) => ({ login })), parent: parent ? { url: ISSUE + 197 } : null },
     },
     "issue view 12 --json number,title,url,body,parent": {
-      stdout: { number: 12, title: "Invoice endpoint", url: ISSUE + 12, body: "## What to build\n\nAn endpoint.\n", parent: { url: ISSUE + 197 } },
+      stdout: { number: 12, title: "Invoice endpoint", url: ISSUE + 12, body: "## What to build\n\nAn endpoint.\n", parent: parent ? { url: ISSUE + 197 } : null },
     },
+    "repo view acme/app --json defaultBranchRef --jq .defaultBranchRef.name": { stdout: "main\n" },
     [`api repos/acme/app/issues/197/comments --paginate --jq ${JQ}`]: { stdout: JSON.stringify([1, PLAN, "maint", "OWNER"]) + "\n" },
     [`api repos/{owner}/{repo}/issues/12/comments --paginate --jq ${JQ}`]: { stdout: "" },
   };
   writeFileSync(join(dir, "gh.json"), JSON.stringify(gh));
-  writeFileSync(join(dir, "CLAUDE.md"), "<!-- sdd-routing -->\n- Mode: org\n- Laws: CLAUDE.md\n<!-- /sdd-routing -->\n");
+  const raceLine = race === undefined ? "" : `- Review race: ${race}\n`;
+  writeFileSync(join(dir, "CLAUDE.md"), `<!-- sdd-routing -->\n- Mode: org\n- Laws: CLAUDE.md\n${raceLine}<!-- /sdd-routing -->\n`);
   writeFileSync(join(dir, "args"), ["12", ...args].join("\n") + "\n");
   return dir;
 }
@@ -57,6 +60,33 @@ describe("happy path", () => {
     assert.ok(existsSync(r.stdout.trim()), r.stdout);
     assert.match(readFileSync(r.stdout.trim(), "utf8"), /An endpoint\./);
   });
+});
+
+describe("happy path: a raced One-off", () => {
+  test("spp dispatch 12 on an issue with no parent under Review race: all prints the brief's path, then raced: true", async () => {
+    const r = await dispatch(scratch([], ["ready-for-agent"], [], true, false, "all"));
+    assert.equal(r.code, 0, r.stderr);
+    const lines = r.stdout.trimEnd().split("\n");
+    assert.equal(lines.length, 2, r.stdout);
+    assert.ok(existsSync(lines[0]), r.stdout);
+    assert.equal(lines[1], "raced: true");
+  });
+});
+
+describe("edge cases: no race line", () => {
+  for (const [name, parent, race] of [
+    ["a One-off under Review race: main", false, "main"],
+    ["a One-off with no Review race line", false, undefined],
+    ["a Sub-issue under Review race: all", true, "all"],
+  ] as const) {
+    test(`spp dispatch 12 on ${name} prints the brief's path alone`, async () => {
+      const r = await dispatch(scratch([], ["ready-for-agent"], [], true, parent, race));
+      assert.equal(r.code, 0, r.stderr);
+      const lines = r.stdout.trimEnd().split("\n");
+      assert.equal(lines.length, 1, r.stdout);
+      assert.ok(existsSync(lines[0]), r.stdout);
+    });
+  }
 });
 
 describe("happy path: the attended decision", () => {

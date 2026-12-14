@@ -1,6 +1,8 @@
 # A raced gate
 
-Read only when a `gate` or `main-gate` action of `spp next` has `raced: true`, or a `fix` follows a gate this file ran. Any other action, and a One-off's gate, runs as `EPIC.md` and `ONE-OFF.md` say.
+Read only when a `gate` or `main-gate` action of `spp next` has `raced: true`, when `spp dispatch` printed `raced: true` for a One-off, or when a `fix` follows a gate this file ran. Any other action or gate runs as `EPIC.md` and `ONE-OFF.md` say.
+
+**On a One-off** there is no Epic and no `spp next`. Wherever this file says `<epic>`, pass the One-off's own issue: its wave comment holds only the gate rounds, and `R` is counted from it. `<gate>` is `slice`, and both reviews start as at the Slice gate, `review` getting the pull request as `ONE-OFF.md` step 3 gives it. Step 7 follows today's verdicts by `ONE-OFF.md` steps 3 and 4: a fail is its one fix round, built as Today's verdict fails below says, and a pass hands the pull request to the user, who merges it. Nothing on a One-off merges it.
 
 A raced gate is a **Review race**: today's review and `review-next` both read the pull request, each from a fresh reviewer that knows nothing of the other. Today's verdict alone decides pass or fix, exactly as at an unraced gate. `review-next` can add findings to a fix round; it never causes one, blocks a merge or changes a verdict. `building` is the only recorder of a raced round. It never runs `spp verdict`, and never reads `review-next`'s verdicts as the gate's.
 
