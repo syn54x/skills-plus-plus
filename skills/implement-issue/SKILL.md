@@ -84,7 +84,7 @@ Read `git diff origin/<base>...HEAD` end to end with a reviewer's eyes and repai
 - Nothing was built that the issue did not ask for, and every file outside Files owned is declared.
 - Tests assert behaviour through the agreed seams, and their output is clean.
 - Names say what a thing does.
-- **Laws**: compare every Law from step 1 with the diff and draft the Laws lines. For each source, write a line per Law the diff engages, saying how it complies, or a single `n/a: <reason>` when that source has none.
+- **Laws**: hold each Law from step 1 against the diff; per source, draft a line per Law the diff engages, or one `n/a: <reason>`. A Law about every line of one sort lists each as `file:line`: [LAWS.md](LAWS.md).
 - **Ticket**: walk the acceptance criteria, then the Test scenarios, in the issue's order, and give each one the test (`file::name`) or hunk (`file:line`) that meets it. An item you cannot tie to a test or a hunk is unfinished work, so finish it now; `n/a` is never the answer here.
 - **Interfaces**: collect each exported name the diff creates, deletes or reshapes within Files owned and pair it with its Produces line. Revert or declare every name without a partner; `Interfaces changed: none` is true only when all of them pair up.
 
