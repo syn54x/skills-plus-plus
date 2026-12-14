@@ -22,7 +22,7 @@ A raced gate (step 1) is run by [`RACE.md`](RACE.md), its fix round included; to
 
 Call the Skill tool with "review" for the pull request. A pass on both verdicts goes to step 4.
 
-On a fail, send the Critical and Important findings to the same worker for one fix round, which it plans before it edits, and gate the new head. Either way the limit is one fix round. A second failure: `spp hand-back <N> ready-for-human --reason "<the open findings>"`, leave the pull request open, and tell the user what is open.
+On a fail, send the Critical and Important findings to the same worker for one fix round, which it plans before it edits, and gate the new head. Raced or not, the limit is one fix round. A second failure: `spp hand-back <N> ready-for-human --reason "<the open findings>"`, leave the pull request open, and tell the user what is open.
 
 ## 4. Hand over
 
