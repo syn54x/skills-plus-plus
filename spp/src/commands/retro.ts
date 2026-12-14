@@ -25,7 +25,7 @@ on stderr), never 0.
 /** The Epic's retro numbers: the `--json` shape of `spp retro`. */
 export type Retro = {
   /**
-   * Findings in failing verdicts by Law tag, `none` for an untagged one. A verdict is a review or comment on a
+   * Findings in failing verdicts by Law tag, `none` for a finding the reviewer tagged `[none]`, its judgement that no written Law covers it (a finding line with no bracket also counts there). A verdict is a review or comment on a
    * Sub-issue's pull request, or on a Fix pull request, with a `## Spec: FAIL` or `## Quality: FAIL` heading, and
    * each of its finding lines (`- <severity> · [<source>#<id>] · <file:line at sha> · ...`) counts once under its
    * whole tag.
