@@ -286,9 +286,8 @@ async function findGroup(repo: string, fp: string): Promise<Group | null> {
 }
 
 /**
- * @internal Whether a filing goes out under Submission mode Auto: false under Review, and false with one `<command>:
- * Submission mode Auto falls back to Review: <repo> is private` line on stderr at the first of `repos` GitHub marks
- * private. `spp race file` shares it.
+ * @internal Whether a filing goes out under Submission mode Auto: false under Review, and false at the first of
+ * `repos` GitHub marks private, after one line on stderr naming `command` and that repo. `spp race file` shares it.
  */
 export async function submitsAuto(command: string, repo: string, repos: string[]): Promise<boolean> {
   if (readSubmissionMode(repo) !== "Auto") return false;
