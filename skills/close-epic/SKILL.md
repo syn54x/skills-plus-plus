@@ -47,7 +47,7 @@ Read the plan comment (first line `<!-- sdd-plan -->`) for its Deviated lines, a
 - **told**: the source is `epic`, `ticket`, `cited` or `skill`, or a repo document on the Laws line (a file it names, or a file under a directory it names). The worker was handed that Law and broke it anyway.
 - **not told**: any other repo path. No step pointed the worker at it, so the fix is to add it to the Laws line.
 
-`none` (an untagged finding) joins neither total. Both totals go into the retro comment.
+`none` counts the findings the reviewer tagged `[none]`, its judgement that no written Law covers the finding (a finding line with no bracket at all also lands there, which `review` refuses to post). It joins neither total, and it is no evidence that `review` skipped tagging, so it is no ground for a Signal against `review`. Both totals go into the retro comment.
 
 ## 3. Retro comment
 
