@@ -26,19 +26,17 @@
  *
  * @module
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { checkFeedback, formatHit } from "../feedback.ts";
-import { FEEDBACK_REPO, previewHash, repoKey } from "../feedback-file.ts";
+import { FEEDBACK_REPO, repoKey } from "../feedback-file.ts";
+import type { GateOutcomes } from "../findings.ts";
 import { GhError, runGh } from "../gh.ts";
-import { find, flagPairs, issueRepo, ownMarkerBody, parseIssue, readTrailer, UsageError, writeOwnMarker } from "../markers.ts";
+import { find, flagPairs, issueRepo, ownMarkerBody, parseIssue, readTrailer, UsageError } from "../markers.ts";
 import { currentRepo } from "../notes.ts";
 import {
   buildRecord,
   type Cost,
   lastIssue,
   notesFor,
+  pendingRaceLine,
   pendingRaces,
   REVIEWS,
   RACE_ISSUE_MARKER,
@@ -54,12 +52,12 @@ import {
 } from "../race.ts";
 import { lowerMode, readSelfImprovementMode, selfImprovementModeOf } from "../routing.ts";
 import { notCollecting, pluginVersion } from "../signals.ts";
-import { readSubmissionMode, tallySecret } from "../submission.ts";
-import { isPrivate, notFiling, OFF, outboundContext, trusted } from "./feedback.ts";
-import type { GateOutcomes } from "./wave.ts";
+import { tallySecret } from "../submission.ts";
+import { fileComment, notFiling, OFF, outboundContext, submitsAuto, trusted } from "./feedback.ts";
 
 export { RACE_ISSUE_MARKER, RACE_LABEL, RACE_MARKER } from "../race.ts";
-export type { RaceRecord, RaceSource } from "../race.ts";
+export type { RaceRecord } from "../race.ts";
+export type { Outcome } from "../findings.ts";
 
 /** The usage text `spp race --help` prints. */
 export const USAGE = `usage: spp race note <epic> --gate slice|main --pr <pull request URL> --round <R> --head <sha> --merged <file>
@@ -74,8 +72,8 @@ export const USAGE = `usage: spp race note <epic> --gate slice|main --pr <pull r
 
 const PULL_URL = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)$/;
 const VERDICT_VALUES: Record<string, string[]> = { spec: ["pass", "fail"], coherence: ["pass", "fail"], quality: ["pass", "fail"], panel: ["MERGE", "FIX FIRST", "HUMAN DECISION"] };
-const NOTE_FLAGS = ["--gate", "--pr", "--round", "--head", "--merged", "--review-verdict", "--next-verdict", "--review-tokens", "--review-minutes", "--next-tokens", "--next-minutes"];
-const REQUIRED = NOTE_FLAGS.slice(0, 7);
+const REQUIRED = ["--gate", "--pr", "--round", "--head", "--merged", "--review-verdict", "--next-verdict"];
+const NOTE_FLAGS = [...REQUIRED, "--review-tokens", "--review-minutes", "--next-tokens", "--next-minutes"];
 // The maker the record comment's trailer records.
 const RACE_BY = { skill: "race" };
 
@@ -175,7 +173,7 @@ function pending(): number {
   } catch (e) {
     return fail("pending", e instanceof Error ? e.message : String(e));
   }
-  for (const r of pendingRaces(repo)) process.stdout.write(`${r.pr} ${r.gate} ${r.epic}\n`);
+  for (const r of pendingRaces(repo)) process.stdout.write(pendingRaceLine(r));
   return 0;
 }
 
@@ -376,33 +374,6 @@ async function findIssue(repo: string, key: string): Promise<Target | null> {
   return null;
 }
 
-// Creates the repo's issue with the label, making the label first (a failure there is ignored), and once more with no
-// label when that create fails, so a filer who may not label still files.
-async function createIssue(title: string, body: string): Promise<{ number: number; url: string }> {
-  const dir = mkdtempSync(join(tmpdir(), "spp-race-"));
-  try {
-    writeFileSync(join(dir, "body.md"), body);
-    try {
-      await runGh(["label", "create", RACE_LABEL, "-R", FEEDBACK_REPO, "--description", "Race records of raced pull requests"]);
-    } catch (e) {
-      if (!(e instanceof GhError)) throw e;
-    }
-    const create = (label: string[]) => runGh(["issue", "create", "-R", FEEDBACK_REPO, "--title", title, ...label, "--body-file", join(dir, "body.md")]);
-    let url: string;
-    try {
-      url = (await create(["--label", RACE_LABEL])).trim();
-    } catch (e) {
-      if (!(e instanceof GhError)) throw e;
-      url = (await create([])).trim();
-    }
-    const n = /\/issues\/(\d+)$/.exec(url);
-    if (!n) throw new GhError(`gh issue create printed no issue URL: ${url}`, 1, url);
-    return { number: Number(n[1]), url };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
 async function file(args: string[]): Promise<number> {
   const [pr, ...rest] = args;
   let opts: Record<string, string>;
@@ -424,13 +395,7 @@ async function file(args: string[]): Promise<number> {
     const mode = lowerMode(readSelfImprovementMode(process.cwd()), await selfImprovementModeOf(prRepo, process.cwd(), repo));
     if (mode === "Off") return fail("file", OFF);
 
-    let auto = readSubmissionMode(repo) === "Auto";
-    for (const r of auto ? [...new Map([repo, prRepo].map((x) => [x.toLowerCase(), x])).values()] : []) {
-      if (!(await isPrivate(r))) continue;
-      process.stderr.write(`spp race file: Submission mode Auto falls back to Review: ${r} is private\n`);
-      auto = false;
-      break;
-    }
+    const auto = await submitsAuto("spp race file", repo, [...new Map([repo, prRepo].map((x) => [x.toLowerCase(), x])).values()]);
 
     const secret = tallySecret();
     const key = mode === "Full Detail" ? prRepo.toLowerCase() : repoKey(prRepo, secret);
@@ -442,33 +407,24 @@ async function file(args: string[]): Promise<number> {
       repo: prRepo,
       pr: Number(prNumber),
     });
-    const comment = ownMarkerBody(RACE_MARKER, record.render, record.data, RACE_BY);
     const issue = await findIssue(repo, key);
-    const title = raceIssueTitle(key);
-    const body = issue ? null : raceIssueBody(key);
-    const ctx = outboundContext({ profile: mode, ownRepo: repo, names: prRepo.toLowerCase() === repo.toLowerCase() ? [] : [prRepo], titles: [] });
-    const hits = [...(body ? checkFeedback(body, ctx) : []), ...checkFeedback(comment, ctx)];
-    for (const h of hits) process.stdout.write(formatHit(h) + "\n");
-    if (hits.some((h) => h.level === "block")) return 2;
-
-    if (!auto) {
-      const preview = `${issue ? `issue: ${issue.url} (by ${issue.author})\n` : `title: ${title}\n${body}`}\n${comment}`;
-      const hash = previewHash(preview);
-      if (opts["--confirm"] !== hash) {
-        process.stdout.write(`${preview}confirm: ${hash}\n`);
-        return 3;
-      }
-    }
-
-    let target: { number: number; url: string } | null = issue;
-    if (!target) {
-      target = await createIssue(title, body!);
-      // The public issue exists from here on, so it is remembered before the record, which may still fail.
-      writeMark(repo, { type: "created", key, issue: target.number });
-    }
-    const url = await writeOwnMarker(target.url, RACE_MARKER, comment, "key");
-    writeMark(repo, { type: "filed", pr, issue: target.number, key });
-    process.stdout.write(`filed ${pr} ${url} ${issue ? "existing" : "created"}\n`);
+    const filed = await fileComment({
+      ctx: outboundContext({ profile: mode, ownRepo: repo, names: prRepo.toLowerCase() === repo.toLowerCase() ? [] : [prRepo], titles: [] }),
+      auto,
+      confirm: opts["--confirm"],
+      existing: issue,
+      title: raceIssueTitle(key),
+      body: raceIssueBody(key),
+      marker: RACE_MARKER,
+      comment: ownMarkerBody(RACE_MARKER, record.render, record.data, RACE_BY),
+      keyField: "key",
+      label: RACE_LABEL,
+      describeLabel: "Race records of raced pull requests",
+      created: (n) => writeMark(repo, { type: "created", key, issue: n }),
+    });
+    if (typeof filed === "number") return filed;
+    writeMark(repo, { type: "filed", pr, issue: filed.issue.number, key });
+    process.stdout.write(`filed ${pr} ${filed.url} ${issue ? "existing" : "created"}\n`);
     return 0;
   } catch (e) {
     if (e instanceof GhError) return fail("file", e.message);

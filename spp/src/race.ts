@@ -3,8 +3,7 @@
 // the outcomes the Epic's wave comment holds, and marks the pull request filed. Building the record is pure: notes,
 // outcomes and a mode in, the readable text and the trailer's data out. spp/src/commands/race.ts does the GitHub part.
 import { readFileSync } from "node:fs";
-import type { GateOutcomes } from "./commands/wave.ts";
-import { firstOutcome, parseRacedFindings, type Severity } from "./findings.ts";
+import { firstOutcome, type GateOutcomes, type Outcome, parseRacedFindings, type Severity, type Source } from "./findings.ts";
 import { append, logLines, signalsFile, stateEnv } from "./signals.ts";
 import { encodeTrailer } from "./snapshot.ts";
 
@@ -16,12 +15,6 @@ export const RACE_ISSUE_MARKER = "<!-- spp-race/1 -->";
 
 /** The label the issue a repo's Race records are filed on carries, when its filer could label it. */
 export const RACE_LABEL = "review-race";
-
-/** Which review raised a finding at a raced gate: today's `review`, `review-next`, or `both`. */
-export type RaceSource = "review" | "review-next" | "both";
-
-// What became of a finding: the outcome the wave comment holds for it, else the one its note gave.
-type RaceOutcome = RaceRecord["findings"][number]["outcome"];
 
 /** The two reviews a raced gate runs. */
 export const REVIEWS = ["review", "review-next"] as const;
@@ -53,9 +46,9 @@ export type RaceRecord = {
    * severity and outcome.
    */
   findings: {
-    source: RaceSource;
+    source: Source;
     severity: Severity;
-    outcome: "raised" | "confirmed" | "refuted" | "fixed" | "dismissed";
+    outcome: Outcome;
     round: number;
     head?: string;
     path?: string;
@@ -71,13 +64,13 @@ export type RaceRecord = {
 /** A finding as a note keeps it: what the `--race` output gave, and its first outcome. */
 export type NotedFinding = {
   id: string;
-  source: RaceSource;
+  source: Source;
   severity: Severity;
   file: string;
   line: number;
   title: string;
   body: string;
-  outcome: RaceOutcome;
+  outcome: Outcome;
 };
 
 /** One review's cost in a round, as the harness reported it; `null` when it reported none. */
@@ -162,6 +155,9 @@ export function pendingRaces(repo: string): { pr: string; gate: "slice" | "main"
   });
   return [...out.values()].filter((e) => !e.skipped && e.at > e.filed).map(({ note: n }) => ({ pr: n.pr, gate: n.gate, epic: n.epic }));
 }
+
+/** One pending Race record as `spp race pending` prints it: `<pull request URL> <gate> <epic issue URL>`. */
+export const pendingRaceLine = (r: { pr: string; gate: string; epic: string }): string => `${r.pr} ${r.gate} ${r.epic}\n`;
 
 /** Marks the pull request skipped for good; false, writing nothing, when the log holds no note for it. */
 export function skipRace(repo: string, pr: string): boolean {

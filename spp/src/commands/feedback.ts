@@ -35,7 +35,7 @@ import { CHANGES, FEEDBACK_REPO, issueBody, issueTitle, previewHash, repoKey, TA
 import { GhError, runGh } from "../gh.ts";
 import { find, flagPairs, ownMarkerBody, parseIssue, readTrailer, UsageError, viewerLogin, writeOwnMarker } from "../markers.ts";
 import { currentRepo } from "../notes.ts";
-import { pendingRaces } from "../race.ts";
+import { pendingRaceLine, pendingRaces } from "../race.ts";
 import { lowerMode, readSelfImprovementMode, type SelfImprovementMode, selfImprovementModeOf } from "../routing.ts";
 import { TRUSTED_ASSOCIATIONS, trustedAuthor } from "../snapshot.ts";
 import { candidate, type FeedbackCandidate, notCollecting, pendingCandidates, readDecisions, recordDecision, runCounts } from "../signals.ts";
@@ -78,8 +78,6 @@ Run this between steps, never in the middle of one, and never from a worker.
 
 // One candidate as `spp feedback pending` prints it, and the checkpoint after it.
 const pendingLine = (c: FeedbackCandidate) => `${c.fingerprint} ${c.count} ${c.skill} ${c.step} ${c.category}\n`;
-// One Race record as `spp race pending` prints it.
-const raceLine = (r: { pr: string; gate: string; epic: string }) => `${r.pr} ${r.gate} ${r.epic}\n`;
 
 const fail = (sub: string, message: string) => (process.stderr.write(`spp feedback ${sub}: ${message}\n`), 1);
 const usage = (sub: string, e: UsageError) => (process.stderr.write((e.message ? `spp feedback ${sub}: ${e.message}\n` : "") + USAGE), 1);
@@ -192,7 +190,7 @@ function checkpoint(): number {
     const races = pendingRaces(repo);
     const blocks = [];
     if (candidates.length) blocks.push(`spp: ${candidates.length} Skill feedback candidates pending for ${repo}:\n${candidates.map(pendingLine).join("")}\n${CHECKPOINT_STEPS}`);
-    if (races.length) blocks.push(`spp: ${races.length} Race records pending for ${repo}:\n${races.map(raceLine).join("")}\n${RACE_CHECKPOINT_STEPS}`);
+    if (races.length) blocks.push(`spp: ${races.length} Race records pending for ${repo}:\n${races.map(pendingRaceLine).join("")}\n${RACE_CHECKPOINT_STEPS}`);
     process.stdout.write(blocks.join("\n"));
   } catch (e) {
     process.stderr.write(`spp feedback checkpoint: ${e instanceof Error ? e.message : String(e)}\n`);
@@ -246,8 +244,8 @@ async function epicRepos(arg: string): Promise<string[]> {
   return Array.isArray(data.repos) ? data.repos.filter((r): r is string => typeof r === "string") : [];
 }
 
-/** @internal Whether GitHub marks `repo` private. */
-export const isPrivate = async (repo: string) => (JSON.parse(await runGh(["repo", "view", repo, "--json", "isPrivate"])) as { isPrivate?: boolean }).isPrivate === true;
+// Whether GitHub marks `repo` private.
+const isPrivate = async (repo: string) => (JSON.parse(await runGh(["repo", "view", repo, "--json", "isPrivate"])) as { isPrivate?: boolean }).isPrivate === true;
 const issueUrl = (n: number) => `https://github.com/${FEEDBACK_REPO}/issues/${n}`;
 // The maker the tally comment's trailer records.
 const TALLY_BY = { skill: "feedback" };
@@ -287,17 +285,92 @@ async function findGroup(repo: string, fp: string): Promise<Group | null> {
   return null;
 }
 
-async function createIssue(title: string, body: string): Promise<{ number: number; url: string }> {
-  const dir = mkdtempSync(join(tmpdir(), "spp-feedback-"));
+/**
+ * @internal Whether a filing goes out under Submission mode Auto: false under Review, and false at the first of
+ * `repos` GitHub marks private, after one line on stderr naming `command` and that repo. `spp race file` shares it.
+ */
+export async function submitsAuto(command: string, repo: string, repos: string[]): Promise<boolean> {
+  if (readSubmissionMode(repo) !== "Auto") return false;
+  for (const r of repos) {
+    if (!(await isPrivate(r))) continue;
+    process.stderr.write(`${command}: Submission mode Auto falls back to Review: ${r} is private\n`);
+    return false;
+  }
+  return true;
+}
+
+// Creates an issue on FEEDBACK_REPO with `label`. Given `describe`, it first creates the label with that description
+// (a failure there is ignored) and, when the labelled create fails, creates the issue once more with no label, so a
+// filer who may not label still files.
+async function createIssue(title: string, body: string, label: string, describe?: string): Promise<{ number: number; url: string }> {
+  const dir = mkdtempSync(join(tmpdir(), "spp-issue-"));
   try {
     writeFileSync(join(dir, "body.md"), body);
-    const url = (await runGh(["issue", "create", "-R", FEEDBACK_REPO, "--title", title, "--label", "skill-feedback", "--body-file", join(dir, "body.md")])).trim();
+    if (describe !== undefined) {
+      try {
+        await runGh(["label", "create", label, "-R", FEEDBACK_REPO, "--description", describe]);
+      } catch (e) {
+        if (!(e instanceof GhError)) throw e;
+      }
+    }
+    const create = (labels: string[]) => runGh(["issue", "create", "-R", FEEDBACK_REPO, "--title", title, ...labels, "--body-file", join(dir, "body.md")]);
+    let url: string;
+    try {
+      url = (await create(["--label", label])).trim();
+    } catch (e) {
+      if (describe === undefined || !(e instanceof GhError)) throw e;
+      url = (await create([])).trim();
+    }
     const n = /\/issues\/(\d+)$/.exec(url);
     if (!n) throw new GhError(`gh issue create printed no issue URL: ${url}`, 1, url);
     return { number: Number(n[1]), url };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/**
+ * @internal The filing sequence `spp feedback file` and `spp race file` share once their texts are built. It prints
+ * the outbound check's hits on `body` (only when there is no `existing` issue) and on `comment`, and returns 2 when
+ * one blocks. Unless `auto`, it prints the preview and `confirm: <hash>` and returns 3 when `confirm` is not that
+ * hash. Then it creates the issue when there is none, calling `created` with its number at once, and writes the
+ * person's own `marker` comment, matched by `keyField`. It returns the issue and the comment's URL.
+ */
+export async function fileComment(o: {
+  ctx: FeedbackContext;
+  auto: boolean;
+  confirm: string | undefined;
+  existing: { number: number; url: string; author: string } | null;
+  title: string;
+  body: string;
+  marker: string;
+  comment: string;
+  keyField: string;
+  label: string;
+  describeLabel?: string;
+  created: (issue: number) => void;
+}): Promise<2 | 3 | { issue: { number: number; url: string }; url: string }> {
+  const body = o.existing ? null : o.body;
+  const hits = [...(body ? checkFeedback(body, o.ctx) : []), ...checkFeedback(o.comment, o.ctx)];
+  for (const h of hits) process.stdout.write(formatHit(h) + "\n");
+  if (hits.some((h) => h.level === "block")) return 2;
+
+  if (!o.auto) {
+    const preview = `${o.existing ? `issue: ${o.existing.url} (by ${o.existing.author})\n` : `title: ${o.title}\n${body}`}\n${o.comment}`;
+    const hash = previewHash(preview);
+    if (o.confirm !== hash) {
+      process.stdout.write(`${preview}confirm: ${hash}\n`);
+      return 3;
+    }
+  }
+
+  let issue: { number: number; url: string } | null = o.existing;
+  if (!issue) {
+    issue = await createIssue(o.title, o.body, o.label, o.describeLabel);
+    // The public issue exists from here on, so it is remembered before the comment, which may still fail.
+    o.created(issue.number);
+  }
+  return { issue, url: await writeOwnMarker(issue.url, o.marker, o.comment, o.keyField) };
 }
 
 async function file(args: string[]): Promise<number> {
@@ -327,44 +400,29 @@ async function file(args: string[]): Promise<number> {
     const names = [...new Set([...(c.about ?? []), ...epic])];
     if (profile === "Off") return fail("file", OFF);
 
-    let auto = readSubmissionMode(repo) === "Auto";
-    for (const r of auto ? [...new Set([repo, ...names])] : []) {
-      if (!(await isPrivate(r))) continue;
-      process.stderr.write(`spp feedback file: Submission mode Auto falls back to Review: ${r} is private\n`);
-      auto = false;
-      break;
-    }
+    const auto = await submitsAuto("spp feedback file", repo, [...new Set([repo, ...names])]);
 
     const group = await findGroup(repo, fp);
     const runs = runCounts(repo, c.skill, c.step);
     const title = issueTitle(c, runs);
-    const body = group ? null : issueBody(c, runs, opts["--change"] ?? "unclear", auto);
     const key = repoKey(repo, tallySecret());
     const t = tallyComment(c, runs, { repoKey: key, repo: profile === "Full Detail" ? repo : undefined, note: opts["--note"], auto });
-    const tally = ownMarkerBody(TALLY_MARKER, t.render, t.data, TALLY_BY);
-    const ctx = outboundContext({ profile, ownRepo: repo, names, titles: [] });
-    const hits = [...(body ? checkFeedback(body, ctx) : []), ...checkFeedback(tally, ctx)];
-    for (const h of hits) process.stdout.write(formatHit(h) + "\n");
-    if (hits.some((h) => h.level === "block")) return 2;
-
-    if (!auto) {
-      const preview = `${group ? `issue: ${group.url} (by ${group.author})\n` : `title: ${title}\n${body}`}\n${tally}`;
-      const hash = previewHash(preview);
-      if (opts["--confirm"] !== hash) {
-        process.stdout.write(`${preview}confirm: ${hash}\n`);
-        return 3;
-      }
-    }
-
-    let target: { number: number; url: string } | null = group;
-    if (!target) {
-      target = await createIssue(title, body!);
-      // The public issue exists from here on, so it is remembered before the tally, which may still fail.
-      recordDecision(repo, { fingerprint: fp, decision: "created", issue: target.number });
-    }
-    await writeOwnMarker(target.url, TALLY_MARKER, tally, "repoKey");
-    recordDecision(repo, { fingerprint: fp, decision: "filed", issue: target.number });
-    process.stdout.write(`filed ${fp} ${target.url} ${group ? "existing" : "created"}\n`);
+    const filed = await fileComment({
+      ctx: outboundContext({ profile, ownRepo: repo, names, titles: [] }),
+      auto,
+      confirm: opts["--confirm"],
+      existing: group,
+      title,
+      body: issueBody(c, runs, opts["--change"] ?? "unclear", auto),
+      marker: TALLY_MARKER,
+      comment: ownMarkerBody(TALLY_MARKER, t.render, t.data, TALLY_BY),
+      keyField: "repoKey",
+      label: "skill-feedback",
+      created: (issue) => recordDecision(repo, { fingerprint: fp, decision: "created", issue }),
+    });
+    if (typeof filed === "number") return filed;
+    recordDecision(repo, { fingerprint: fp, decision: "filed", issue: filed.issue.number });
+    process.stdout.write(`filed ${fp} ${filed.issue.url} ${group ? "existing" : "created"}\n`);
     return 0;
   } catch (e) {
     if (e instanceof UsageError) return usage("file", e);

@@ -54,7 +54,7 @@
 import { readFileSync } from "node:fs";
 import { derive, type EpicState, type Ticket } from "../derive.ts";
 import { fetchSnapshot } from "../fetch-snapshot.ts";
-import { firstOutcome, parseRacedFindings, SOURCES, type Severity, type Source } from "../findings.ts";
+import { firstOutcome, type GateOutcomes, parseRacedFindings, SOURCES, type Severity, type Source } from "../findings.ts";
 import { runGh } from "../gh.ts";
 import { type Data, flagPairs, guarded, parseBy, parseIssue, print, updateMarker, UsageError } from "../markers.ts";
 import { currentRepo } from "../notes.ts";
@@ -94,32 +94,7 @@ add, pr, panel and outcomes take --by "<skill> <step>", which records the write 
 
 type Wave = { n: number; tickets: (string | number)[]; workers: string[]; started: string; edges: (string | number)[][]; prs: Record<string, string> };
 type Round = { round: number; verdict: string; report: string | null; severity: Record<string, number>; persona: Record<string, number>; dropped: number; pr?: string };
-/**
- * What became of each review finding at one gate, on one pull request, in one round. `gate` is `slice` (a slice or fix
- * pull request into the integration branch) or `main` (the Epic's pull request to main). Stored in the wave comment's
- * trailer under `outcomes`, one entry per gate, `pr` and round.
- */
-export type GateOutcomes = {
-  gate: "slice" | "main";
-  pr: string;
-  round: number;
-  /**
-   * An entry is a raced gate's when its findings carry `source`; then each also carries `file` and `line`, and a
-   * `both` finding names the `review-next` findings at its place in `next`, each of which names it back in `shares`.
-   * `raised` means no verifier answered it and nobody has marked it yet.
-   */
-  findings: {
-    id: string;
-    severity: Severity;
-    title: string;
-    outcome: "raised" | "confirmed" | "refuted" | "fixed" | "dismissed";
-    source?: Source;
-    next?: string[];
-    shares?: string;
-    file?: string;
-    line?: number;
-  }[];
-};
+export type { GateOutcomes } from "../findings.ts";
 type WaveData = { waves: Wave[]; panel: Round[]; outcomes?: GateOutcomes[] };
 
 const T = String.raw`(?:\d+|[\w.-]+/[\w.-]+#\d+|https://github\.com/[\w.-]+/[\w.-]+/issues/\d+)`;
@@ -245,9 +220,9 @@ function recordedFindings(path: string): GateOutcomes["findings"] {
   type Entry = { id: string; severity: Severity; title: string; verify?: { answer?: unknown } | null };
   return (json.findings as Entry[]).flatMap((f) => {
     if (f.verify == null) return [];
-    const outcome = ({ CONFIRMED: "confirmed", REFUTED: "refuted" } as Record<string, "confirmed" | "refuted">)[String(f.verify.answer)];
-    if (!outcome) throw bad(`finding ${f.id} has verify.answer ${JSON.stringify(f.verify.answer)}, not CONFIRMED or REFUTED`);
-    return [{ id: f.id, severity: f.severity, title: f.title, outcome }];
+    const { answer } = f.verify;
+    if (answer !== "CONFIRMED" && answer !== "REFUTED") throw bad(`finding ${f.id} has verify.answer ${JSON.stringify(answer)}, not CONFIRMED or REFUTED`);
+    return [{ id: f.id, severity: f.severity, title: f.title, outcome: firstOutcome({ verify: { answer } }) }];
   });
 }
 
@@ -278,8 +253,7 @@ function outcomesMerger(f: Record<string, string>, changed: () => void): (d: Wav
       if (found.outcome !== s.outcome && entry.findings.some((x) => x.source)) changed();
       found.outcome = s.outcome;
     }
-    const key = (o: GateOutcomes) => `${o.gate === "slice" ? 0 : 1}
-${o.pr}`;
+    const key = (o: GateOutcomes) => `${o.gate === "slice" ? 0 : 1}\n${o.pr}`;
     d.outcomes = [...list.filter((o) => !own(o)), entry].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) || a.round - b.round);
   };
 }

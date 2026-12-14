@@ -126,6 +126,23 @@ add, pr, panel and outcomes take --by "<skill> <step>", which records the write 
 
 ## Type Aliases
 
+### WavePlan
+
+```ts
+type WavePlan = object;
+```
+
+The next Wave: the `--json` shape of `spp wave plan`. A ticket is its number, or `owner/repo#N` outside the Epic's repo.
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-wave"></a> `wave` | `string`[] | The ready tickets that can run together, lower Layer and lower number first. |
+| <a id="property-held"></a> `held` | `object`[] | The tickets left out, each with why. A ready ticket: a shared path, a Consumes and Produces pair, no Files owned, or a full wave. A ticket `--running` names, in any state until it lands: `running, its worker has not reported back`. |
+
+***
+
 ### GateOutcomes
 
 ```ts
@@ -144,20 +161,3 @@ trailer under `outcomes`, one entry per gate, `pr` and round.
 | <a id="property-pr"></a> `pr` | `string` | - |
 | <a id="property-round"></a> `round` | `number` | - |
 | <a id="property-findings"></a> `findings` | `object`[] | An entry is a raced gate's when its findings carry `source`; then each also carries `file` and `line`, and a `both` finding names the `review-next` findings at its place in `next`, each of which names it back in `shares`. `raised` means no verifier answered it and nobody has marked it yet. |
-
-***
-
-### WavePlan
-
-```ts
-type WavePlan = object;
-```
-
-The next Wave: the `--json` shape of `spp wave plan`. A ticket is its number, or `owner/repo#N` outside the Epic's repo.
-
-#### Properties
-
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| <a id="property-wave"></a> `wave` | `string`[] | The ready tickets that can run together, lower Layer and lower number first. |
-| <a id="property-held"></a> `held` | `object`[] | The tickets left out, each with why. A ready ticket: a shared path, a Consumes and Produces pair, no Files owned, or a full wave. A ticket `--running` names, in any state until it lands: `running, its worker has not reported back`. |

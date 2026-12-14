@@ -8,7 +8,7 @@ We give each step a person takes exactly one user-invoked entry, and make every 
 | --- | --- | --- |
 | Plan | `grill`, `auto-grill`, `discuss` (also model-invoked), `wayfinder`, `to-spec`, `to-tickets`, `triage` | `grilling`, `domain-modeling`, `codebase-design`, `research`, `prototype`, `triaging`, `harden` |
 | Build | `build` | `building`, `delegating`, `implement-issue`, `tdd`, `diagnosing-bugs` |
-| Review | `review` (also model-invoked), `review-panel`, `improve-architecture`, `test-audit` | `review` |
+| Review | `review` (also model-invoked), `review-panel`, `improve-architecture`, `test-audit` | `review`, `review-next` |
 | Ship | `prepare-release-notes`, `close-epic`, `retro` | `pr` |
 | Write and talk | `eli5` | `writing-for-humans`, `writing-for-agents` |
 | Meta | `setup-spp`, `ask-spp`, `chief-of-staff` | |
@@ -19,6 +19,7 @@ We give each step a person takes exactly one user-invoked entry, and make every 
 - `harden` writes the contract into one issue it was handed; `spp lint` gates the result.
 - `triaging` moves one issue it was handed, and applies a role only after the person's word (#409). `triage` picks the issue and hands it to `delegating`, which runs `triaging` here or in a sub-session.
 - `discuss` writes nothing on its own, and files an issue only when the person says yes to its offer.
+- `review-next` posts one review comment on the pull request it was handed, marked experimental, and decides no gate. At a raced gate `building` opens its request with `Return, do not post.`, so it posts nothing there.
 - The rest read or write prose and post nothing on their own.
 
 ## How `building` reaches the panel
