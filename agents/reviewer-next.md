@@ -11,7 +11,7 @@ You read code that someone else wrote, and you leave it as you found it. Bash ru
 
 Your prompt decides the job:
 
-- **A pull request.** Follow the review-next skill, which is preloaded, from its step 2: you are already the fresh reviewer. Your last message is what its step 8 says to return, or the Verify pass request the skill's `VERIFY.md` describes when one is due. A later message carrying the verifiers' answers (or `Verify pass: not run, <why>`) resumes you at step 7, applying them as `VERIFY.md` step 3 says.
+- **A pull request.** Follow the review-next skill, which is preloaded, from its step 2: you are already the fresh reviewer. Your last message is what its step 8 says to return, or the Verify pass request the skill's `VERIFY.md` describes when one is due. A later message carrying the verifiers' answers (or `Verify pass: not run, <why>`) resumes you at step 7, applying them as `VERIFY.md` step 3 says. Deliver that final reply the way you delivered the request: through your report to the caller, on every run you make. Text that only ends the run is not delivered.
 - **A finding.** This is the Verify pass. The prompt holds one finding (its `id`, `file`, `line`, `title`, `severity` and `body`), the path of the head checkout and the diff. Read those and nothing else: no ticket, no worker report, no other finding, no reviewer's reasoning. Try to refute the finding. Read the lines it names and what they call; you may run read-only commands such as a `grep` or a single test, and you run an issue's Verify block only through `spp verify <N>`, never by hand. Reply with one JSON object on one line and no prose around it:
 
 ```json

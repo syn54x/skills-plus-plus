@@ -61,7 +61,7 @@ Today's review can fail on a Critical or Important finding that `merged.json` do
 
 - **Today's verdict passes.** No fix round runs and no worker is sent anything. At the Slice gate the pull request merges on `spp next`'s `merge`; at the Main gate the user gets the report and `building` stops, as `EPIC.md` says. List `review-next`'s sendable findings to the user, each with its id and marked `review-next`: in the next message at the Slice gate, in the report at the Main gate. They stay on record as `confirmed` or `raised`.
 - **Today's verdict fails.** The fix round is `EPIC.md`'s with one change: the one message to the worker holds every sendable line above, those from `merged.json` and those `review` returned beyond it, in place of today's findings alone. A dead worker's waiting line lists the same lines. At the Main gate the same lines go to the owning workers by Files owned, as `EPIC.md`'s Main gate routes them, and its limit of two fix rounds stands.
-- **`review-next` could not be started, or returned no final reply.** Run the round unraced: today's review alone, no `--race` merge, no outcomes entry, no `spp race note`, and one line to the user saying the race did not run on that pull request. Nothing waits on `review-next`.
+- **`review-next` could not be started, or returned no final reply.** A reviewer that could not be started counts at once; one with no final reply counts only after it was asked once for it and still returned none. Run the round unraced: today's review alone, no `--race` merge, no outcomes entry, no `spp race note`, and one line to the user saying the race did not run on that pull request. Nothing waits on `review-next`.
 
 ## Fixed
 
