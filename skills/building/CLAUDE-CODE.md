@@ -40,7 +40,11 @@ The running list (`EPIC.md`) gains an issue and its agent id when its Agent call
 
 ## Cleanup
 
-Once a pull request has merged (or gone to a person), remove that pull request's worker worktree, never a sibling's:
+Each worker's worktree goes at its own moment, never a sibling's:
+
+- Epic path, a Sub-issue's worker whose pull request merged: its worktree and its `sdd/<N>-<slug>` branch stay until Close. The main gate resumes that worker for a fix, and a fix pull request is cut in that worktree. `EPIC.md`'s Close step removes them through this section.
+- One-off: once the user has merged.
+- A pull request that went to a person (a Hand-back): now, and its branch is kept.
 
 ```bash
 git worktree unlock <path>        # harness-made worktrees are locked
