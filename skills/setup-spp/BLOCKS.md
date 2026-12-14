@@ -31,7 +31,7 @@ The template below is the whole block. Replace each `{{slot}}` with the answer f
 | `sizes` | `` `size:S/M/L` labels `` | The labels `to-tickets` and triage put on each Sub-issue. |
 | `panel` | `tickets>=N`, `size:L` or `no-size-L`, `lines>=N`, comma-separated | Each token overrides one threshold; the rest keep their defaults (4 tickets, any size L, 1,000 lines). `no-size-L` stops a size L Sub-issue from starting the panel by itself; `size:L` keeps the default and never goes on one line with `no-size-L`. Leave the line out when there is no override. |
 | `merge` | `squash`, `merge` or `rebase` | How `spp merge` merges a slice. Never asked: leave the line out unless the block already has it or the person names a method. |
-| `reviewRace` | `main` or `all` | Which gates run `review-next` beside today's review: `main` the Main gate, `all` every Slice gate too. Leave the line out unless the block already has it or the person asks to join a Review race. |
+| `reviewRace` | `main` or `all` | Which gates run `review-next` beside today's review: `main` the Main gate, `all` every Slice gate and every One-off's gate too. Leave the line out unless the block already has it or the person asks to join a Review race. |
 | `selfImprovement` | `Off`, `Anonymous` or `Full Detail` | The most spp may say about this repo's work in Skill feedback. Unset is Off. |
 | `laws` | comma-separated paths | The repo documents workers and reviewers must obey. A trailing `/` marks a directory. |
 

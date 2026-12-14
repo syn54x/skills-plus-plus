@@ -31,7 +31,7 @@ export type Routing = {
   merge?: "squash" | "merge" | "rebase";
   /**
    * The `Review race:` line: which gates run `review-next` beside today's review. `main` races the Main gate, `all`
-   * races every Slice gate too, and `off` (also what no line reads as) races none. Only today's review decides a gate.
+   * races every Slice gate and every One-off's gate too, and `off` (also what no line reads as) races none. Only today's review decides a gate.
    */
   reviewRace: "off" | "main" | "all";
 };
