@@ -118,7 +118,7 @@ It finds the open grouped issue for the fingerprint, or creates one titled `<ski
 
 ## Race records
 
-A **Race record** reports one raced pull request back to spp, under the same rules as Skill feedback. It has four forms:
+A **Race record** reports one raced pull request back to spp, under the same rules as Skill feedback. It has five forms:
 
 ```bash
 spp race note "$EPIC" --gate slice --pr "$PR_URL" --round 1 --head "$SHA" --merged merged.json \
@@ -126,9 +126,12 @@ spp race note "$EPIC" --gate slice --pr "$PR_URL" --round 1 --head "$SHA" --merg
 spp race file "$PR_URL"
 spp race pending
 spp race skip "$PR_URL"
+spp race totals
 ```
 
 `pending` lists one `<pull request URL> <gate> <epic issue URL>` line per pending record, and `skip` drops a pull request's record for good. Both read only the local race log, so they run anywhere.
+
+`totals` prints, for each gate, how many Race records were filed and, per review, the findings fixed, the false alarms and the cost. It reads only and files nothing.
 
 `building` runs `note` once per raced round, after both reviews return. It keeps the round in a local race log beside the Signal log and writes nothing to GitHub. Under `CI`, under Off or outside an Attended session it notes nothing and exits 0. `--merged` is the round's `spp findings merge ... --json --race` file. A cost flag left out is recorded as not recorded, never as 0.
 
