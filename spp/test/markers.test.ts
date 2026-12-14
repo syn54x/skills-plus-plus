@@ -445,7 +445,7 @@ describe("wave outcomes errors", () => {
     ["a file that is not JSON", "not json"],
     ["a file with no findings", "{}"],
     ["a verify.answer of MAYBE", JSON.stringify({ findings: [{ id: "F1", severity: "critical", title: "t", verify: { answer: "MAYBE", evidence: "e" } }] })],
-    ["a finding whose source is panel", JSON.stringify({ findings: [{ id: "F1", severity: "minor", title: "t", file: "a.ts", line: 1, source: "panel" }] })],
+    ["a finding whose source is panel", JSON.stringify({ findings: [{ id: "F1", severity: "minor", title: "t", file: "a.ts", line: 1, body: "b", source: "panel" }] })],
     ["a raced finding with no line", JSON.stringify({ findings: [{ id: "F1", severity: "minor", title: "t", file: "a.ts", body: "b", source: "review" }] })],
   ];
   for (const [name, content] of files) {
@@ -457,6 +457,8 @@ describe("wave outcomes errors", () => {
       const r = await runCase("wave", dir);
       assert.equal(r.code, 1, r.stderr);
       assert.ok(r.stderr.includes(file), r.stderr);
+      // The panel case is otherwise complete, so it reaches the source check and fails there.
+      if (name.includes("panel")) assert.match(r.stderr, /source must be one of review, review-next, both/);
       assert.deepEqual(r.writes, []);
     });
   }
@@ -482,6 +484,23 @@ describe("wave outcomes --set on a raced gate", () => {
     assert.deepEqual(await set("N1=fixed"), [["F1", "raised"], ["F2", "raised"], ["N1", "fixed"], ["N2", "refuted"]]);
     assert.deepEqual(await set("F1=fixed"), [["F1", "fixed"], ["F2", "raised"], ["N1", "confirmed"], ["N2", "refuted"]]);
     assert.deepEqual(await set("N2=dismissed"), [["F1", "raised"], ["F2", "raised"], ["N1", "confirmed"], ["N2", "dismissed"]]);
+  });
+
+  test("a --set on the entry a --merged call wrote finds N1 as its own finding and marks it alone", async () => {
+    const merged = {
+      findings: [
+        { id: "F1", severity: "important", title: "Retry is unbounded", file: "src/a.ts", line: 10, body: "b", source: "both", next: ["N1"] },
+        { id: "N1", severity: "critical", title: "Retry loop never stops", file: "src/a.ts", line: 12, body: "b", source: "review-next", shares: "F1" },
+      ],
+    };
+    const first = scratchCase(["12", "outcomes", "--gate", "slice", "--pr", PR, "--round", "1", "--merged", "merged.json"], [{ id: 701, body: `<!-- sdd-wave -->\n(rendered)\n${trailer({ waves: [], panel: [] })}\n` }]);
+    writeFileSync(join(first, "merged.json"), JSON.stringify(merged));
+    const w = await runCase("wave", first);
+    assert.equal(w.code, 0, w.stderr);
+    const r = await runCase("wave", scratchCase(["12", "outcomes", "--gate", "slice", "--pr", PR, "--round", "1", "--set", "N1=fixed"], [{ id: 701, body: body((w.writes as Write[])[0]) }]));
+    assert.equal(r.code, 0, r.stderr);
+    const findings = (readTrailer(body((r.writes as Write[])[0]))?.outcomes as { findings: { id: string; outcome: string }[] }[])[0].findings;
+    assert.deepEqual(findings.map((f) => [f.id, f.outcome]), [["F1", "raised"], ["N1", "fixed"]]);
   });
 });
 

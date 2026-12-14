@@ -820,6 +820,24 @@ describe("spp race totals", () => {
     assert.ok(r.stdout.startsWith(SLICE1_ONLY), r.stdout);
   });
 
+  test("a record of format 2 and one of gate panel are skipped as unreadable, and the sums hold the readable record alone", async () => {
+    const gh = { ...issues([900, "Race records: abc", ISSUE_BODY]), [ALL_COMMENTS(900)]: { stdout: lines(comment(slice1), comment({ ...slice1, record: 2 }), comment({ ...slice1, gate: "panel" })) } };
+    const r = await race(checkout(), ["totals"], gh);
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(r.stderr, "spp race totals: skipped 2 unreadable Race records\n");
+    assert.ok(r.stdout.startsWith(SLICE1_ONLY), r.stdout);
+    assert.match(r.stdout, /Main gate: 0 Race records, 0 from trusted authors\n/);
+  });
+
+  test("two records with no string key from one author are both summed", async () => {
+    const { key: _, ...keyless } = slice1;
+    const gh = { ...issues([900, "Race records: abc", ISSUE_BODY]), [ALL_COMMENTS(900)]: { stdout: lines(comment(keyless), comment(keyless)) } };
+    const r = await race(checkout(), ["totals"], gh);
+    assert.equal(r.code, 0, r.stderr);
+    const expected = ["Slice gate: 2 Race records, 2 from trusted authors", ...both("review", "fixed 2, false alarms 2, cost 200 tokens, 3.0 minutes")].join("\n") + "\n";
+    assert.ok(r.stdout.startsWith(expected), r.stdout);
+  });
+
   test("it prints the same totals under Self-improvement mode Off and with CI set, and holds no rate or verdict", async () => {
     const r = await race(checkout("Off"), ["totals"], HAPPY, { ci: "true", attended: false });
     assert.equal(r.code, 0, r.stderr);
