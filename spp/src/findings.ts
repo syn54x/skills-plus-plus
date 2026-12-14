@@ -242,9 +242,38 @@ export const SOURCES = ["review", "review-next", "both"] as const satisfies read
  * and names today's in `shares`: the pairing is a reference between entries, never a nesting.
  */
 export type RacedFinding = Merged & { source: Source; next?: string[]; shares?: string };
+/** What became of a recorded finding: its first outcome, or `fixed` or `dismissed` once someone marks it. */
+export type Outcome = "raised" | "confirmed" | "refuted" | "fixed" | "dismissed";
 /** A recorded finding's outcome before anyone marks it: its Verify pass answer, or `raised` when it has none. */
-export type FirstOutcome = "raised" | "confirmed" | "refuted";
-export const firstOutcome = (f: { verify?: Merged["verify"] }): FirstOutcome => (f.verify ? (f.verify.answer === "CONFIRMED" ? "confirmed" : "refuted") : "raised");
+export type FirstOutcome = Exclude<Outcome, "fixed" | "dismissed">;
+export const firstOutcome = (f: { verify?: Pick<Verification, "answer"> }): FirstOutcome => (f.verify ? (f.verify.answer === "CONFIRMED" ? "confirmed" : "refuted") : "raised");
+
+/**
+ * What became of each review finding at one gate, on one pull request, in one round. `gate` is `slice` (a slice or fix
+ * pull request into the integration branch) or `main` (the Epic's pull request to main). Stored in the wave comment's
+ * trailer under `outcomes`, one entry per gate, `pr` and round.
+ */
+export type GateOutcomes = {
+  gate: "slice" | "main";
+  pr: string;
+  round: number;
+  /**
+   * An entry is a raced gate's when its findings carry `source`; then each also carries `file` and `line`, and a
+   * `both` finding names the `review-next` findings at its place in `next`, each of which names it back in `shares`.
+   * `raised` means no verifier answered it and nobody has marked it yet.
+   */
+  findings: {
+    id: string;
+    severity: Severity;
+    title: string;
+    outcome: Outcome;
+    source?: Source;
+    next?: string[];
+    shares?: string;
+    file?: string;
+    line?: number;
+  }[];
+};
 
 type Check = (what: string) => never;
 const isStrings = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === "string");

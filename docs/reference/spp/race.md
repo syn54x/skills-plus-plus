@@ -168,13 +168,13 @@ The label the issue a repo's Race records are filed on carries, when its filer c
 
 ## Type Aliases
 
-### RaceSource
+### Outcome
 
 ```ts
-type RaceSource = "review" | "review-next" | "both";
+type Outcome = "raised" | "confirmed" | "refuted" | "fixed" | "dismissed";
 ```
 
-Which review raised a finding at a raced gate: today's `review`, `review-next`, or `both`.
+What became of a recorded finding: its first outcome, or `fixed` or `dismissed` once someone marks it.
 
 ***
 
