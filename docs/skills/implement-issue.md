@@ -45,7 +45,7 @@ Parallel workers once wrote their bodies to one shared temp path, and a sibling'
 That depends on who else reads the signature. Code that lives only in this repo may change: the worker ships a version that works, lists the requested and shipped forms on an `Interfaces changed:` line, and reports `DONE_WITH_CONCERNS`, so the change is an Interface deviation on the record rather than a silent drift. A route, an event payload or anything the Epic itself names is read by other code too, so it stays fixed and the worker stops with `NEEDS_CONTEXT`.
 
 **Why does the pull request need a Laws section?**
-Review rounds kept citing rules the worker had read up front but never held against its own changes. A line per rule, stating how the change complies, makes that comparison unavoidable. A rule that names a moment, such as "before writing a second copy", is checked at that moment during the build, when acting on it is cheapest.
+Review rounds kept citing rules the worker had read up front but never held against its own changes. A line per rule, stating how the change complies, makes that comparison unavoidable. When a rule covers every line of one sort, such as every refusal naming its fix, the line also names the places in the diff it covers, as `file:line`, so a refusal the worker did not check has no line to hide in. A rule that names a moment, such as "before writing a second copy", is checked at that moment during the build, when acting on it is cheapest.
 
 **The report said a test existed, but the diff had no such test.**
 Reports used to be written from memory. The worker now checks every test, file and hunk its report and pull request name against the pushed branch before it reports, and either fixes the gap or removes the claim.

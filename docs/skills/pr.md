@@ -2,7 +2,7 @@
 
 `pr` writes the body of a pull request around the three questions a reviewer brings: what is this, how bad is it if it is wrong, and why should I believe it works. The risk comes before the proof, because how far a change can reach decides how much proof it needs.
 
-When the pull request closes a Sub-issue or One-off, the body also carries the sections spp's review gate checks: the Verify run, one line per acceptance criterion and Test scenario, the interfaces changed, and the Laws the diff touches. Each of those lines is a claim the gate holds against the diff, so the body is evidence to check, not a description to trust.
+When the pull request closes a Sub-issue or One-off, the body also carries the sections spp's review gate checks: the Verify run, one line per acceptance criterion and Test scenario, the interfaces changed, and the Laws the diff touches. A Laws line for a rule about every line of one sort names the places in the diff it covers. Each of those lines is a claim the gate holds against the diff, so the body is evidence to check, not a description to trust.
 
 ## When to reach for it
 

@@ -51,6 +51,7 @@ Interfaces changed: none
 ## Laws
 
 - <source>#<rule>: <how the diff meets it>
+- <source>#<rule>: <how the diff meets it>: <file:line>, <file:line>
 - <source>: n/a: <reason>
 
 ## Notes for the reviewer
@@ -115,7 +116,7 @@ These apply when the pull request closes an issue with the Ticket contract. A mi
 - **Verify.** The short SHA Verify ran on, which equals the pushed head. The TDD line names the red command with what failed and the green command with its count; for a prose issue the red command is the Verify run before the first edit. `Verify block corrected:` is always present: `no`, or `yes:` with what was wrong in the issue's block and the command run instead.
 - **Ticket.** The acceptance criteria and then the Test scenarios, in the issue's order, one line each, closed by the test (`file::name`) or hunk (`file:line`) that meets it. No line here may read `n/a`.
 - **Interfaces.** `Interfaces changed: none` when each exported name the diff touches pairs with a Produces line. Otherwise each **Interface deviation** gets its own `Interfaces changed:` line, giving the signature the issue asked for, the signature shipped, and the reason the first was unworkable.
-- **Laws.** Grouped by source (a repo document by rule id or heading, the Epic by decision name, a document the issue cites by its binding heading), a line for each Law the diff engages with how it complies. A source where none applies gets a single `n/a: <reason>`.
+- **Laws.** Grouped by source (a repo document by rule id or heading, the Epic by decision name, a document the issue cites by its binding heading), a line for each Law the diff engages with how it complies. A Law that governs a sort of line (every refusal, every fallback) lists each such line the diff adds or changes, as `file:line`. A source where none applies gets a single `n/a: <reason>`.
 - **Outside Files owned.** Only when a file outside Files owned changed: each path with its reason.
 
 ## Keeping it true
