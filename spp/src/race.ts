@@ -208,6 +208,7 @@ export const raceIssueTitle = (key: string): string => `Race records: ${key}`;
 export const raceIssueBody = (key: string): string =>
   `${RACE_ISSUE_MARKER}\nEach comment on this issue is the Race record of one raced pull request, filed by spp.\n${encodeTrailer({ race: key })}\n`;
 
+const tenths = (x: number | null) => (x === null ? null : Math.round(x * 10) / 10);
 const sum = (xs: (number | null)[]) => (xs.some((x) => x !== null) ? xs.reduce<number>((a, x) => a + (x ?? 0), 0) : null);
 /**
  * `s` as a Markdown code span, so GitHub turns no `@name` in it into a mention and no `#12` into a link, while the
@@ -236,7 +237,7 @@ export function buildRecord(
   const full = opts.mode === "Full Detail";
   const gate = notes[0].gate;
   const reviews = Object.fromEntries(
-    REVIEWS.map((r) => [r, { verdicts: notes.map((n) => n.verdicts[r]), tokens: sum(notes.map((n) => n.cost[r].tokens)), minutes: sum(notes.map((n) => n.cost[r].minutes)) }]),
+    REVIEWS.map((r) => [r, { verdicts: notes.map((n) => n.verdicts[r]), tokens: sum(notes.map((n) => n.cost[r].tokens)), minutes: tenths(sum(notes.map((n) => n.cost[r].minutes))) }]),
   ) as RaceRecord["reviews"];
   const findings: RaceRecord["findings"] = notes.flatMap((n) => {
     const entry = outcomes.find((o) => o.gate === n.gate && samePr(o.pr, n.pr) && o.round === n.round);

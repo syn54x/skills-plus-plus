@@ -263,6 +263,21 @@ describe("spp race file", () => {
     assert.equal(lastLine(r.stdout), `filed ${PR} ${ISSUE}#issuecomment-1 created`);
   });
 
+  test("two rounds of 7.4 and 7.7 minutes file 15.1, not the float sum", async () => {
+    const c = checkout();
+    setAuto(c);
+    merged(c, []);
+    assert.equal((await race(c, noteArgs({ "--review-minutes": "7.4" }))).code, 0);
+    assert.equal((await race(c, noteArgs({ "--round": "2", "--head": HEAD2, "--review-minutes": "7.7" }))).code, 0);
+    const r = await race(c, ["file", PR], AUTO_NEW(anonKey));
+    assert.equal(r.code, 0, r.stderr);
+    const comment = recordOf(r);
+    assert.equal((readTrailer(comment) as Record<string, any>).reviews.review.minutes, 15.1);
+    assert.ok(comment.includes("| review | "), "the table row is there");
+    assert.ok(/\| review \| [^|]* \| 15\.1 \|/.test(comment));
+    assert.ok(!comment.includes("15.100000000000001"));
+  });
+
   test("Full Detail: the issue is titled with owner/repo and the record adds repo, pr, and each finding's head, path, line and words", async () => {
     const c = checkout("Full Detail");
     setAuto(c);
