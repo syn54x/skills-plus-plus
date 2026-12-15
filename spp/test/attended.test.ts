@@ -34,13 +34,13 @@ function fakeGh(state: "OPEN" | "CLOSED" | null) {
   return { PATH: `${bin}${delimiter}${process.env.PATH}`, calls: () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []) };
 }
 
-// Runs `spp signal step-unclear --by "harden 3" --evidence x` in the checkout with only the variables `env` gives,
+// Runs `spp signal step-unclear --by "building gate" --evidence x` in the checkout with only the variables `env` gives,
 // with a gh that finds the issue `state` (OPEN unless a test says otherwise).
 function signal(c: ReturnType<typeof checkout>, env: Record<string, string>, gh = fakeGh("OPEN")) {
   const base: NodeJS.ProcessEnv = { ...process.env, ...c.env, PATH: gh.PATH };
   delete base.CI;
   delete base.CLAUDE_CODE_SESSION_ATTENDED;
-  const args = ["signal", "step-unclear", "--by", "harden 3", "--evidence", "x"];
+  const args = ["signal", "step-unclear", "--by", "building gate", "--evidence", "x"];
   const r = spawnSync(process.execPath, [join(root, "bin", "spp"), ...args], { cwd: c.dir, encoding: "utf8", env: { ...base, ...env } });
   return { code: r.status, stdout: r.stdout, stderr: r.stderr, ghCalls: gh.calls() };
 }
@@ -53,7 +53,7 @@ describe("happy path", () => {
     const c = checkout("sdd/12-invoice-endpoint", true);
     const r = signal(c, { CLAUDE_CODE_SESSION_ATTENDED: "0" });
     assert.equal(r.code, 0, r.stderr);
-    assert.equal(r.stdout, `recorded step-unclear harden 3 ${fingerprint("harden", "3", "step-unclear")}\n`);
+    assert.equal(r.stdout, `recorded step-unclear building gate ${fingerprint("building", "gate", "step-unclear")}\n`);
     assert.equal(recorded(c), 1);
   });
 
