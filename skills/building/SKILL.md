@@ -86,5 +86,6 @@ Whenever you are woken, or you surface to the user, print one line per live work
 - Start workers on issues nobody holds, and never claim for them: the worker claims in its first step.
 - `/review-panel`, `/close-epic` and `/triage` are user-invoked. Name them to the user; the Skill tool cannot start them.
 - A merge conflict is never resolved by you: the worker rebases.
+- A command of yours that takes `--by` is given `building` and the Step of the reference-file heading you are working under. The Steps are `gate`, `fix-round`, `hand-back`, `merge`, `main-gate`, `race` and `hand-over`; `race` is for the commands `RACE.md` gives. Under any other heading the value is `--by "building"`. That covers a write the reference files give no command for, such as a person's ruling recorded with `spp plan <epic> --add-deviation` while a `main-gate` action is handled: `--by "building main-gate"`. A round, Wave or pull request number goes in the command's own flag (`--round`, `--n`, `--pr`) or in its text (a reason, a deviation, the evidence), never in the Step.
 - One Epic or One-off per run.
 - Skill feedback is offered only at a checkpoint, by you, between steps; never mid-step and never through a worker.

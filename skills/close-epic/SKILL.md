@@ -100,8 +100,10 @@ This step is a checkpoint: the pending **Skill feedback** candidates are offered
 First, record each `[skill]` learning from step 4 that no pending candidate already covers (same skill, step and category, as `spp feedback pending` lists them). Write each value in single quotes, with each `'` inside it as `'\''`:
 
 ```bash
-spp signal <category> --by '<skill> <step>' --evidence '<the retro number behind it>'
+spp signal <category> --by '<skill>[ <step>]' --evidence '<the retro number behind it>'
 ```
+
+The Step is one that skill lists, or it is left out. A learning about a part of a skill with no listed Step is charged to the skill alone, with the part named in the evidence. `spp signal` refuses an unlisted Step and prints the skill's list; the answer to a refusal is a Step from that list or no Step, never a new spelling. A round, Wave or pull request number goes in the evidence.
 
 Then run `spp feedback checkpoint` and follow what it prints, adding `--epic "$EPIC"` to each `spp feedback file`. When it prints nothing (no candidate, Self-improvement mode Off, or not an Attended session), skip the step and note why in the report. Two rules hold whatever it says:
 
