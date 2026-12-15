@@ -99,15 +99,17 @@ export async function run(args: string[]): Promise<number> {
   const taken = [at, byAt].filter((i) => i >= 0).flatMap((i) => [i, i + 1]);
   const rest = args.filter((a, i) => a !== "--json" && !taken.includes(i));
   let by: By | undefined;
+  let byError = "";
   try {
     // --by names the pin's maker, so it goes only with --pin.
     if (byAt >= 0) by = file === undefined ? undefined : parseBy(args[byAt + 1] ?? "");
   } catch (e) {
     if (!(e instanceof UsageError)) throw e;
+    byError = `spp lint ticket: ${e.message}\n`;
   }
   const badBy = byAt >= 0 && by === undefined;
   if (rest.length !== 2 || rest[0] !== "ticket" || !isIssueRef(rest[1]) || (at >= 0 && (!file || file.startsWith("--"))) || badBy) {
-    process.stderr.write(USAGE);
+    process.stderr.write(byError + USAGE);
     return 2;
   }
   const issue = JSON.parse(await runGh(["issue", "view", rest[1], "--json", "body,labels"])) as { body: string; labels: { name: string }[] };
