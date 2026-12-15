@@ -33,6 +33,8 @@ jobs:
         run: node scripts/check-credits.ts
       - name: README, docs nav, ask-spp and docs pages list every skill
         run: node scripts/check-registry.ts
+      - name: each Step stands for a heading and skill text names only listed makers
+        run: node scripts/check-steps.ts
       - name: plugin.json version tracks package.json
         run: node scripts/sync-version.ts --check
       # No fallback: a failed install fails the job, so the two steps after it never pass without running.
