@@ -20,7 +20,10 @@ The check and the list:
   one title per line, and a line that is only `owner/repo` names a repo. It has no `--json`.
 - `spp feedback pending [--json]` lists the current repo's Signal log grouped by fingerprint (one skill step and
   category), most Signals first: one `<fingerprint> <count> <skill> <step> <category>` line each, or with `--json`
-  a [FeedbackCandidate](#feedbackcandidate) list. An absent log lists nothing.
+  a [FeedbackCandidate](#feedbackcandidate) list. An absent log lists nothing. The log is grouped as it is read and never
+  rewritten: an undecided Signal under a Step the Step list does not hold counts for its skill alone, with
+  `(logged under Step "<step>")` after its evidence, while a Signal already filed or skipped keeps the group of the
+  fingerprint it was logged with.
 
 ## Functions
 
@@ -138,10 +141,10 @@ The Signals of one skill step and category, grouped: an entry of the `spp feedba
 | ------ | ------ | ------ |
 | <a id="property-fingerprint"></a> `fingerprint` | `string` | The first 12 hex characters of the SHA-256 of `<skill>\n<step>\n<category>`. |
 | <a id="property-skill"></a> `skill` | `string` | The skill the Signals are charged to. |
-| <a id="property-step"></a> `step` | `string` | The step within the skill, or `""` when none was named. |
+| <a id="property-step"></a> `step` | `string` | The step within the skill as read, or `""` when none was named or the Step list does not hold the one logged. A group of Signals already filed or skipped keeps the step they were logged with. |
 | <a id="property-category"></a> `category` | [`SignalCategory`](signal.md#signalcategory) | What was corrected. |
-| <a id="property-count"></a> `count` | `number` | How many Signals the log holds for this fingerprint. |
+| <a id="property-count"></a> `count` | `number` | How many Signals of the log read into this group: one under an unlisted Step counts for its skill alone. |
 | <a id="property-versions"></a> `versions` | `Record`\<`string`, `number`\> | The same count by the plugin version each Signal was charged to. |
-| <a id="property-evidence"></a> `evidence` | `string`[] | Each Signal's evidence, oldest first. |
+| <a id="property-evidence"></a> `evidence` | `string`[] | Each Signal's evidence, oldest first. An undecided Signal whose Step the list does not hold reads `<evidence> (logged under Step "<step>")`. |
 | <a id="property-mode"></a> `mode?` | [`SelfImprovementMode`](preflight.md#selfimprovementmode) | The lowest mode the group's Signals carry, present only when one about another repo's issue carries one. |
 | <a id="property-about"></a> `about?` | `string`[] | The other repos the group's Signals are about, present only when there are any: filing treats them as an Epic's repos. |
