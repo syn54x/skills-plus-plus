@@ -21,7 +21,10 @@
  *   one title per line, and a line that is only `owner/repo` names a repo. It has no `--json`.
  * - `spp feedback pending [--json]` lists the current repo's Signal log grouped by fingerprint (one skill step and
  *   category), most Signals first: one `<fingerprint> <count> <skill> <step> <category>` line each, or with `--json`
- *   a {@link FeedbackCandidate} list. An absent log lists nothing.
+ *   a {@link FeedbackCandidate} list. An absent log lists nothing. The log is grouped as it is read and never
+ *   rewritten: an undecided Signal under a Step the Step list does not hold counts for its skill alone, with
+ *   `(logged under Step "<step>")` after its evidence, while a Signal already filed or skipped keeps the group of the
+ *   fingerprint it was logged with.
  *
  * @module
  */

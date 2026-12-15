@@ -465,10 +465,17 @@ describe("integration", () => {
     spawnSync("git", ["remote", "add", "origin", "https://github.com/acme/app.git"], { cwd: checkout });
     const r = spawnSync(process.execPath, [join(root, "bin", "spp"), "feedback", "pending", "--json"], { cwd: checkout, encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
-    const got = (JSON.parse(r.stdout) as { fingerprint: string; skill: string; step: string; category: string; count: number }[]).map((c) => [c.skill, c.step, c.category, c.count, c.fingerprint]);
-    const want = ([["implement-issue", "fix", "fix-round"], ["triage", "re-pin", "brief-gap"], ["implement-issue", "", "human-needed"], ["harden", "", "contract-edited"]] as const).map(
+    const candidates = JSON.parse(r.stdout) as { fingerprint: string; skill: string; step: string; category: string; count: number; evidence: string[] }[];
+    const got = candidates.map((c) => [c.skill, c.step, c.category, c.count, c.fingerprint]);
+    // The trailers' Steps `fix` and `re-pin` are not on those skills' lists, so their Signals count for the skill alone.
+    const want = ([["implement-issue", "", "fix-round"], ["triage", "", "brief-gap"], ["implement-issue", "", "human-needed"], ["harden", "", "contract-edited"]] as const).map(
       ([skill, step, category]) => [skill, step, category, 1, fingerprint(skill, step, category)],
     );
     assert.deepEqual(new Set(got.map((g) => JSON.stringify(g))), new Set(want.map((w) => JSON.stringify(w))));
+    const evidence = (category: string) => candidates.find((c) => c.category === category)!.evidence;
+    assert.equal(evidence("fix-round").length, 1);
+    assert.ok(evidence("fix-round")[0].endsWith('(logged under Step "fix")'), evidence("fix-round")[0]);
+    assert.equal(evidence("brief-gap").length, 1);
+    assert.ok(evidence("brief-gap")[0].endsWith('(logged under Step "re-pin")'), evidence("brief-gap")[0]);
   });
 });
