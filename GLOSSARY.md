@@ -207,6 +207,14 @@ An issue on `syn54x/skills-plus-plus` that spp files for a skill defect, built f
 A record that something a skill step made was later corrected, by another step or by a person, charged to that step and its plugin version. A wish the person states about spp is a Signal too.
 _Avoid_: event, telemetry, candidate
 
+**Step**:
+A named part of a skill's text that a **Signal** or a **Run** may be charged to, taken from a heading in the skill's folder. A charge may also name the skill alone.
+_Avoid_: phase, stage, section number
+
+**Run**:
+One artifact a skill **Step** made or took over, the count that **Signals** are measured against.
+_Avoid_: execution, invocation
+
 **Self-improvement mode**:
 How much a repo lets spp say about its work in **Skill feedback**: Off, Anonymous (no names, paths, titles or code from the project) or Full Detail (project details allowed where they define the problem). A repo that sets none is Off.
 _Avoid_: upstream feedback profile
@@ -239,6 +247,7 @@ _Avoid_: memory, notes
 - Only a **Principal** settles an **Escalation** or a **Challenge**.
 - A **Chief of Staff session** starts **Build sessions** and is never one itself.
 - One **Wiki** holds many goals, and a new **Chief of Staff session** in the same folder takes up that **Wiki** and its open goals.
+- A **Signal** and a **Run** are charged to the same **Step**, so Signals over Runs is a rate for that Step.
 
 ## Flagged ambiguities
 
