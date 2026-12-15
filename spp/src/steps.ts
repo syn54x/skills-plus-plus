@@ -12,6 +12,7 @@ export type Step = { name: string; heading: string };
 export const STEPS: Readonly<Record<string, readonly Step[]>> = {
   "ask-spp": [],
   "auto-grill": [],
+  // Accepted on write; read as `building` when Signals and Runs are grouped (ADR 0017).
   build: [],
   building: [
     { name: "gate", heading: "Gate" },

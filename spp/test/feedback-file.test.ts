@@ -811,4 +811,22 @@ describe("logged Signals and Runs regroup when read (#617)", () => {
     assert.equal(await preview(fingerprint("building", "", "wish")), "title: building: wish (1/3 runs)");
     assert.equal(await preview(fingerprint("building", "gate", "wish")), "title: building gate: wish (1/2 runs)");
   });
+
+  test("a build Signal is read as a building Signal: one candidate with building's Runs", async () => {
+    const c = checkout();
+    runs(c, 1, { skill: "build", step: "", artifact: "a" });
+    runs(c, 1, { skill: "building", step: "", artifact: "b" });
+    signal(c, { category: "wish", skill: "build", step: "", evidence: "a" });
+    signal(c, { category: "wish", step: "", evidence: "b" });
+    const fp = fingerprint("building", "", "wish");
+    assert.equal((await feedback(c, ["pending"])).stdout, `${fp} 2 building  wish\n`);
+    assert.equal((await feedback(c, ["file", fp], { [SEARCH(fp)]: { stdout: "" } })).stdout.split("\n")[0], "title: building: wish (2/2 runs)");
+  });
+
+  test("a build Signal skipped under its stored fingerprint stays skipped", async () => {
+    const c = checkout();
+    signal(c, { category: "wish", skill: "build", step: "", evidence: "a" });
+    decide(c, fingerprint("build", "", "wish"), "skipped", "2026-01-02T00:00:00.000Z");
+    assert.equal((await feedback(c, ["pending"])).stdout, "");
+  });
 });
