@@ -13,8 +13,8 @@ import { runCase } from "./harness.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ROUTING = (mode: string) => `# x\n\n<!-- sdd-routing -->\n- Mode: org\n- Self-improvement mode: ${mode}\n<!-- /sdd-routing -->\n`;
-const FP1 = fingerprint("harden", "3", "step-unclear");
-const FP2 = fingerprint("implement-issue", "fix", "fix-round");
+const FP1 = fingerprint("building", "gate", "step-unclear");
+const FP2 = fingerprint("implement-issue", "fix round", "fix-round");
 
 type Checkout = { dir: string; state: string; config: string };
 
@@ -37,9 +37,9 @@ function signal(c: Checkout, skill: string, step: string, category: Signal["cate
 // Two Signals of FP1 and one of FP2.
 function seeded(mode = "Anonymous"): Checkout {
   const c = checkout(mode);
-  signal(c, "harden", "3", "step-unclear");
-  signal(c, "harden", "3", "step-unclear");
-  signal(c, "implement-issue", "fix", "fix-round");
+  signal(c, "building", "gate", "step-unclear");
+  signal(c, "building", "gate", "step-unclear");
+  signal(c, "implement-issue", "fix round", "fix-round");
   return c;
 }
 
@@ -100,7 +100,7 @@ describe("happy path", () => {
     assert.equal(r.code, 0, r.stderr);
     const [head, line, blank] = r.stdout.split("\n");
     assert.equal(head, "spp: 1 Skill feedback candidates pending for acme/app:");
-    assert.equal(line, `${FP2} 1 implement-issue fix fix-round`);
+    assert.equal(line, `${FP2} 1 implement-issue fix round fix-round`);
     assert.equal(blank, "");
   });
 });
