@@ -747,3 +747,68 @@ describe("fix round 2 (Refs #342)", () => {
     assert.match(bodyOf(writes(r)[1]), /\*\*Evidence:\*\*\n\n- the step named no file/);
   });
 });
+
+describe("logged Signals and Runs regroup when read (#617)", () => {
+  // Appends a decision line for `fp` to the decisions log.
+  const decide = (c: Checkout, fp: string, decision: "filed" | "skipped", at: string) => {
+    const f = decisionsFile(stateEnv(c), "acme/app");
+    mkdirSync(dirname(f), { recursive: true });
+    appendFileSync(f, JSON.stringify({ at, fingerprint: fp, decision }) + "\n");
+  };
+  const NO_STEP = fingerprint("building", "", "contract-edited");
+
+  test("Signals under unlisted Steps count for their skill alone, the old Step kept in the evidence, and the log is not rewritten", async () => {
+    const c = checkout();
+    signal(c, { category: "contract-edited", step: "panel-fix-2", evidence: "a" });
+    signal(c, { category: "contract-edited", step: "panel-fix-4", evidence: "b" });
+    signal(c, { category: "contract-edited", step: "", evidence: "c" });
+    const before = readFileSync(signalsFile(stateEnv(c), "acme/app"));
+    const r = await feedback(c, ["pending", "--json"]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.deepEqual(r.json, [{ fingerprint: NO_STEP, skill: "building", step: "", category: "contract-edited", count: 3, versions: { "2.3.0": 3 }, evidence: ['a (logged under Step "panel-fix-2")', 'b (logged under Step "panel-fix-4")', "c"] }]);
+    assert.deepEqual(readFileSync(signalsFile(stateEnv(c), "acme/app")), before);
+  });
+
+  test("a skill the list does not hold keeps its name and counts with no Step", async () => {
+    const c = checkout();
+    signal(c, { category: "other", skill: "bulding" });
+    signal(c, { category: "other" });
+    assert.equal((await feedback(c, ["pending"])).stdout, `${fingerprint("bulding", "", "other")} 1 bulding  other\n${fingerprint("building", "gate", "other")} 1 building gate other\n`);
+  });
+
+  test("Signals under a skipped stored fingerprint stay skipped; an undecided one regroups", async () => {
+    const c = checkout();
+    signal(c, { category: "contract-edited", step: "panel-fix-2", evidence: "a" });
+    decide(c, fingerprint("building", "panel-fix-2", "contract-edited"), "skipped", "2026-01-02T00:00:00.000Z");
+    signal(c, { category: "contract-edited", step: "panel-fix-2", evidence: "b", at: "2026-01-03T00:00:00.000Z" });
+    signal(c, { category: "contract-edited", step: "panel-fix-4", evidence: "c" });
+    assert.equal((await feedback(c, ["pending"])).stdout, `${NO_STEP} 1 building  contract-edited\n`);
+  });
+
+  test("a Signal filed under its stored fingerprint keeps that group; a later one under the same Step waits under its skill alone", async () => {
+    const c = checkout();
+    const stored = fingerprint("building", "panel-fix", "contract-edited");
+    signal(c, { category: "contract-edited", step: "panel-fix", evidence: "a" });
+    decide(c, stored, "filed", "2026-01-02T00:00:00.000Z");
+    signal(c, { category: "contract-edited", step: "panel-fix", evidence: "b", at: "2026-01-03T00:00:00.000Z" });
+    assert.equal((await feedback(c, ["pending"])).stdout, `${NO_STEP} 1 building  contract-edited\n`);
+    const r = await feedback(c, ["file", stored], { [SEARCH(stored)]: { stdout: "" } });
+    assert.equal(r.code, 3, r.stderr);
+    assert.ok(r.stdout.startsWith("title: building panel-fix: contract-edited (1 Signals, runs not recorded)\n"), r.stdout);
+  });
+
+  test("build Runs count as building Runs, unlisted Steps count for the skill alone, and a repeated artifact counts once", async () => {
+    const c = checkout();
+    runs(c, 1, { skill: "build", step: "", artifact: "a" });
+    runs(c, 1, { skill: "build", step: "", artifact: "b" });
+    runs(c, 1, { skill: "building", step: "", artifact: "b" });
+    runs(c, 1, { skill: "building", step: "panel-fix", artifact: "c" });
+    runs(c, 1, { skill: "building", step: "gate", artifact: "d" });
+    runs(c, 1, { skill: "build", step: "gate", artifact: "e" });
+    signal(c, { category: "wish", step: "" });
+    signal(c, { category: "wish", step: "gate" });
+    const preview = async (fp: string) => (await feedback(c, ["file", fp], { [SEARCH(fp)]: { stdout: "" } })).stdout.split("\n")[0];
+    assert.equal(await preview(fingerprint("building", "", "wish")), "title: building: wish (1/3 runs)");
+    assert.equal(await preview(fingerprint("building", "gate", "wish")), "title: building gate: wish (1/2 runs)");
+  });
+});
