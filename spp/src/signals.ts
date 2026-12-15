@@ -2,8 +2,8 @@
 // skill step and plugin version that made the corrected artifact). `recordSignal` is the only writer: it checks the
 // gates once, then builds its input, so a caller passes a builder and never checks the gates itself. It writes to the
 // log of the checkout it runs in, never another repo's, and drops a Signal the log already holds.
-// `pendingCandidates` reads the log grouped by skill, Step as read and category. The runs log beside it counts each skill step's runs, the
-// denominator every report needs.
+// `pendingCandidates` reads the log grouped by skill, Step as read and category. The runs log beside it counts each
+// skill step's runs, the denominator every report needs.
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -263,7 +263,7 @@ function groups(repo: string, { skipped, filed }: ReturnType<typeof decided>): M
     const kept = skipped.has(s.fingerprint) || Date.parse(s.at) <= (filed.get(s.fingerprint) ?? -Infinity);
     const step = kept ? s.step : stepAsRead(s.skill, s.step);
     const fp = kept ? s.fingerprint : fingerprint(s.skill, step, s.category);
-    const evidence = kept || step === s.step ? s.evidence : `${s.evidence} (logged under Step ${JSON.stringify(s.step)})`;
+    const evidence = kept || step === (s.step ?? "") ? s.evidence : `${s.evidence} (logged under Step ${JSON.stringify(s.step)})`;
     const g = out.get(fp) ?? { c: { fingerprint: fp, skill: s.skill, step, category: s.category, count: 0, versions: {}, evidence: [] }, latest: -Infinity };
     g.c.count++;
     g.c.versions[s.version] = (g.c.versions[s.version] ?? 0) + 1;
