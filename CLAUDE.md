@@ -22,6 +22,7 @@ node scripts/check-size.ts
 node scripts/check-invocation.ts
 node scripts/check-credits.ts
 node scripts/check-registry.ts
+node scripts/check-steps.ts
 node scripts/sync-version.ts --check
 claude plugin validate .
 board="$(mktemp -d)" && cp -R .claude-plugin hooks types spp bin package.json "$board"/ && rm -rf "$board/spp/test" && claude plugin test "$board"
