@@ -46,7 +46,7 @@ Its forms:
 
 Waves, panel rounds and outcome entries are lists inside the comment's data trailer, so a retried call replaces its own entry and
 never duplicates one. The writing forms print the comment's URL, and take `--by "<skill> <step>"`: the trailer's
-`by` records the write's maker, build or the skill and step `--by` names.
+`by` records the write's maker, building or the skill and step `--by` names.
 
 ## Functions
 
@@ -121,7 +121,7 @@ needed, --pr takes the pull request URL, and a --merged file that cannot be used
 raced entry's outcome makes that pull request's Race record pending again, to be filed afresh;
 wave pr records the PR on the last wave whose tickets hold --ticket, in any of its forms (number, owner/repo#N, URL).
 A wave ticket is a number, owner/repo#N or an issue URL, stored and rendered as given.
-add, pr, panel and outcomes take --by "<skill> <step>", which records the write as that skill's (default build), the rest as its step.
+add, pr, panel and outcomes take --by "<skill> <step>", which records the write as that skill's (default building), the rest as its step.
 ```
 
 ## Type Aliases
