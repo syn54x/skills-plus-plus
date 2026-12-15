@@ -5,6 +5,7 @@ import { runGh } from "./gh.ts";
 import { currentRepo } from "./notes.ts";
 import { pluginVersion, recordRun } from "./signals.ts";
 import { encodeTrailer, readTrailer, TRUSTED_ASSOCIATIONS, trustedAuthor } from "./snapshot.ts";
+import { isListed, STEPS, stepsOf } from "./steps.ts";
 
 export { readTrailer };
 
@@ -28,7 +29,7 @@ export type Maker = { skill: string; step: string | null; version: string };
 // progress comment but is harden's, so pin writes name their skill themselves.
 const MAKERS: Record<string, string> = {
   "<!-- sdd-plan -->": "to-tickets",
-  "<!-- sdd-wave -->": "build",
+  "<!-- sdd-wave -->": "building",
   "<!-- spp-verdict -->": "review",
   [PROGRESS_MARKER]: "implement-issue",
 };
@@ -36,11 +37,18 @@ const MAKERS: Record<string, string> = {
 // A `--by "<skill> <step>"` value as the writers take it.
 export type By = { skill?: string; step?: string };
 
-// Parses `--by`: its first word is the skill, the rest of the value the step.
+// Parses `--by`: its first word is the skill, the rest of the value the step. Both must be in the Step list.
 export function parseBy(value: string): By {
-  const [skill, ...step] = value.trim().split(/\s+/);
+  const [skill, ...rest] = value.trim().split(/\s+/);
   if (!/^[a-z][a-z-]*$/.test(skill)) throw new UsageError(`--by must start with a lowercase skill name: ${JSON.stringify(value)}`);
-  return step.length ? { skill, step: step.join(" ") } : { skill };
+  const step = rest.join(" ");
+  const names = stepsOf(skill);
+  if (names === null) throw new UsageError(`--by names no spp skill: ${JSON.stringify(skill)}; skills: ${Object.keys(STEPS).join(", ")}`);
+  if (!isListed(skill, step)) {
+    const known = names.length ? `${skill}'s Steps: ${names.join(", ")}` : `${skill} has no Steps, so name the skill alone`;
+    throw new UsageError(`--by names no Step of ${skill}: ${JSON.stringify(step)}; ${known}`);
+  }
+  return step ? { skill, step } : { skill };
 }
 
 /**

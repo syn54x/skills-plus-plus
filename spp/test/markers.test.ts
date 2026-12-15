@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import type { EpicState } from "../src/derive.ts";
 import { issueRepo, ownMarkerBody, parseIssue, readMaker, readTrailer, writeOwnMarker } from "../src/markers.ts";
 import { encodeTrailer } from "../src/snapshot.ts";
+import { isListed, STEPS, stepsOf } from "../src/steps.ts";
 import { assertCase, runCase } from "./harness.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -148,33 +149,62 @@ describe("makers", () => {
     assert.deepEqual(written(r)?.by, { skill: "to-tickets", version: VERSION });
   });
 
-  test("spp wave add, spp verdict and spp progress record build, review and implement-issue", async () => {
+  test("spp wave add, spp verdict and spp progress record building, review and implement-issue", async () => {
     const add = ["12", "add", "--n", "1", "--tickets", "10", "--workers", "w1", "--started", "2026-11-02T00:00:00Z", "--edges", "none"];
     const wave = await runCase("wave", scratchCase(add));
     const verdict = await runCase("verdict", verdictCase(VERDICT));
     const prog = await runCase("progress", scratchCase(["12", "--status", "pr-open"]));
     for (const r of [wave, verdict, prog]) assert.equal(r.code, 0, r.stderr);
-    assert.deepEqual([wave, verdict, prog].map((r) => (written(r)?.by as { skill: string }).skill), ["build", "review", "implement-issue"]);
+    assert.deepEqual([wave, verdict, prog].map((r) => (written(r)?.by as { skill: string }).skill), ["building", "review", "implement-issue"]);
   });
 
-  test("spp hand-back 12 needs-info --reason r --by \"build gate\" records build with step gate", async () => {
-    const r = await runCase("hand-back", scratchCase(["12", "needs-info", "--reason", "r", "--by", "build gate"], [progress(PROGRESS)]));
+  test("spp hand-back 12 needs-info --reason r --by \"building gate\" records building with step gate", async () => {
+    const r = await runCase("hand-back", scratchCase(["12", "needs-info", "--reason", "r", "--by", "building gate"], [progress(PROGRESS)]));
     assert.equal(r.code, 0, r.stderr);
-    assert.deepEqual(written(r)?.by, { skill: "build", version: VERSION, step: "gate" });
+    assert.deepEqual(written(r)?.by, { skill: "building", version: VERSION, step: "gate" });
   });
 
   test("--by on spp plan, spp wave pr, spp wave panel and spp verdict stores its skill and step", async () => {
     const wave = { id: 701, body: `<!-- sdd-wave -->\n${trailer({ waves: [{ n: 1, tickets: ["10"], workers: ["w"], started: "s", edges: [], prs: {} }], panel: [] })}` };
     const runs = [
-      await runCase("plan", scratchCase(["12", "--goal", "x", "--by", "grill narrow"])),
-      await runCase("wave", scratchCase(["12", "pr", "--ticket", "10", "--pr", "40", "--by", "grill narrow"], [wave])),
-      await runCase("wave", scratchCase(["12", "panel", "--round", "1", "--verdict", "MERGE", "--by", "grill narrow"])),
-      await runCase("verdict", verdictCase([...VERDICT, "--by", "grill narrow"])),
+      await runCase("plan", scratchCase(["12", "--goal", "x", "--by", "triaging re-pin"])),
+      await runCase("wave", scratchCase(["12", "pr", "--ticket", "10", "--pr", "40", "--by", "triaging re-pin"], [wave])),
+      await runCase("wave", scratchCase(["12", "panel", "--round", "1", "--verdict", "MERGE", "--by", "triaging re-pin"])),
+      await runCase("verdict", verdictCase([...VERDICT, "--by", "triaging re-pin"])),
     ];
     for (const r of runs) {
       assert.equal(r.code, 0, r.stderr);
-      assert.deepEqual(written(r)?.by, { skill: "grill", version: VERSION, step: "narrow" });
+      assert.deepEqual(written(r)?.by, { skill: "triaging", version: VERSION, step: "re-pin" });
     }
+  });
+
+  test('spp wave 12 panel --by "building panel-fix" exits 2 with the usage and building\'s Steps, and writes nothing', async () => {
+    const r = await runCase("wave", scratchCase(["12", "panel", "--round", "1", "--verdict", "MERGE", "--by", "building panel-fix"]));
+    assert.equal(r.code, 2);
+    assert.match(r.stderr, /usage: spp wave/);
+    assert.match(r.stderr, /building's Steps: gate, fix-round/);
+    assert.deepEqual(r.writes, []);
+  });
+
+  test("STEPS holds the 37 skills in order and the eleven listed Steps; stepsOf and isListed read it", () => {
+    const keys = Object.keys(STEPS);
+    assert.equal(keys.length, 37);
+    assert.deepEqual([keys[0], keys.at(-2), keys.at(-1)], ["ask-spp", "writing-for-humans", "spp"]);
+    assert.deepEqual(Object.entries(STEPS).flatMap(([skill, steps]) => steps.map((s) => `${skill} ${s.name}: ${s.heading}`)), [
+      "building gate: Gate",
+      "building fix-round: Fix round",
+      "building hand-back: Hand-back",
+      "building merge: Merge",
+      "building main-gate: Main gate",
+      "building race: A raced gate",
+      "building hand-over: Hand over",
+      "implement-issue fix round: Fix round",
+      "review-next verify-pass: The Verify pass",
+      "to-tickets check-the-set: Check the set",
+      "triaging re-pin: `ready-for-agent`",
+    ]);
+    assert.deepEqual([stepsOf("triaging"), stepsOf("harden"), stepsOf("bulding"), stepsOf("constructor")], [["re-pin"], [], null, null]);
+    assert.deepEqual([isListed("spp", ""), isListed("implement-issue", "fix round"), isListed("harden", "3"), isListed("bulding", "")], [true, true, false, false]);
   });
 
   test("spp progress on a pinned comment records implement-issue and leaves verifyPinBy as the pin left it", async () => {
@@ -398,10 +428,10 @@ describe("wave panel --pr", () => {
     assert.ok(!("pr" in panel[0]));
   });
 
-  test("--pr with --by grill narrow exits 0 and the trailer's by is skill grill, step narrow", async () => {
-    const r = await runCase("wave", scratchCase(["12", "panel", "--pr", API, "--round", "1", "--verdict", "MERGE", "--by", "grill narrow"]));
+  test("--pr with --by triaging re-pin exits 0 and the trailer's by is skill triaging, step re-pin", async () => {
+    const r = await runCase("wave", scratchCase(["12", "panel", "--pr", API, "--round", "1", "--verdict", "MERGE", "--by", "triaging re-pin"]));
     assert.equal(r.code, 0, r.stderr);
-    assert.deepEqual(readTrailer(body((r.writes as Write[])[0]))?.by, { skill: "grill", version: VERSION, step: "narrow" });
+    assert.deepEqual(readTrailer(body((r.writes as Write[])[0]))?.by, { skill: "triaging", version: VERSION, step: "re-pin" });
   });
 
   for (const bad of ["40", "#40", "acme/api#40", "https://github.com/acme/api/issues/40", "https://github.com/acme/api/pull/40/files", `${API}#issuecomment-1`, ""]) {
