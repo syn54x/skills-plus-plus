@@ -200,6 +200,9 @@ export function logLines<T>(file: string): Partial<T>[] {
   return out;
 }
 
+// A logged skill as read (ADR 0017): `build` as `building`, the one old spelling read as another skill.
+const skillAsRead = <T extends string | undefined>(skill: T): T => (skill === "build" ? "building" : skill) as T;
+
 // A logged Step as read (ADR 0017): kept when the Step list holds it for the skill, no Step otherwise.
 const stepAsRead = (skill: string, step: unknown): string => (typeof step === "string" && isListed(skill, step) ? step : "");
 
@@ -212,7 +215,7 @@ export function runCounts(repo: string, skill: string, step: string): Record<str
   const counts: Record<string, number> = {};
   const seen = new Set<string>();
   for (const r of logLines<Run>(runsFile(stateEnv(process.env), repo))) {
-    const s = r.skill === "build" ? "building" : r.skill;
+    const s = skillAsRead(r.skill);
     if (s !== skill || stepAsRead(s, r.step) !== step || typeof r.version !== "string") continue;
     if (seen.has(String(r.artifact))) continue;
     seen.add(String(r.artifact));
@@ -254,17 +257,18 @@ function decided(repo: string): { skipped: Set<string>; filed: Map<string, numbe
 
 // The log's Signals grouped as read, with each group's latest `at`, the lowest mode they carry (a value that is no
 // mode is ignored) and the other repos they are about. A Signal whose stored fingerprint was skipped, or filed at or
-// after its `at`, stays in that fingerprint's group as logged. Any other is grouped by its skill, its Step as read and
+// after its `at`, stays in that fingerprint's group as logged. Any other is grouped by its skill and Step as read and
 // its category, and a Step dropped on the way is kept in its evidence. The log is never rewritten.
 function groups(repo: string, { skipped, filed }: ReturnType<typeof decided>): Map<string, { c: FeedbackCandidate; latest: number }> {
   const out = new Map<string, { c: FeedbackCandidate; latest: number }>();
   for (const s of logLines<Signal>(signalsFile(stateEnv(process.env), repo)) as Signal[]) {
     if (typeof s.fingerprint !== "string") continue;
     const kept = skipped.has(s.fingerprint) || Date.parse(s.at) <= (filed.get(s.fingerprint) ?? -Infinity);
-    const step = kept ? s.step : stepAsRead(s.skill, s.step);
-    const fp = kept ? s.fingerprint : fingerprint(s.skill, step, s.category);
+    const skill = kept ? s.skill : skillAsRead(s.skill);
+    const step = kept ? s.step : stepAsRead(skill, s.step);
+    const fp = kept ? s.fingerprint : fingerprint(skill, step, s.category);
     const evidence = kept || step === (s.step ?? "") ? s.evidence : `${s.evidence} (logged under Step ${JSON.stringify(s.step)})`;
-    const g = out.get(fp) ?? { c: { fingerprint: fp, skill: s.skill, step, category: s.category, count: 0, versions: {}, evidence: [] }, latest: -Infinity };
+    const g = out.get(fp) ?? { c: { fingerprint: fp, skill, step, category: s.category, count: 0, versions: {}, evidence: [] }, latest: -Infinity };
     g.c.count++;
     g.c.versions[s.version] = (g.c.versions[s.version] ?? 0) + 1;
     g.c.evidence.push(evidence);

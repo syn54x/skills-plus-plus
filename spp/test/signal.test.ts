@@ -77,11 +77,11 @@ describe("happy path", () => {
     assert.equal(r.code, 0, r.stderr);
     assert.deepEqual(JSON.parse(r.stdout), [
       { fingerprint: fingerprint("building", "gate", "step-unclear"), skill: "building", step: "gate", category: "step-unclear", count: 2, versions: { [version]: 2 }, evidence: ["a", "b"] },
-      { fingerprint: fingerprint("build", "", "brief-gap"), skill: "build", step: "", category: "brief-gap", count: 1, versions: { [version]: 1 }, evidence: ["c"] },
+      { fingerprint: fingerprint("building", "", "brief-gap"), skill: "building", step: "", category: "brief-gap", count: 1, versions: { [version]: 1 }, evidence: ["c"] },
     ]);
     const text = spp(c, ["feedback", "pending"]);
     assert.equal(text.code, 0, text.stderr);
-    assert.equal(text.stdout, `${fingerprint("building", "gate", "step-unclear")} 2 building gate step-unclear\n${fingerprint("build", "", "brief-gap")} 1 build  brief-gap\n`);
+    assert.equal(text.stdout, `${fingerprint("building", "gate", "step-unclear")} 2 building gate step-unclear\n${fingerprint("building", "", "brief-gap")} 1 building  brief-gap\n`);
   });
 
   test('--by "triage" with no step records step "" and the matching fingerprint', () => {
