@@ -479,3 +479,46 @@ describe("integration", () => {
     assert.ok(evidence("brief-gap")[0].endsWith('(logged under Step "re-pin")'), evidence("brief-gap")[0]);
   });
 });
+
+describe("a repeating Step counts one Run per round", () => {
+  const P = "https://github.com/acme/app/pull/9";
+  const Q = "https://github.com/acme/app/pull/10";
+  const FIX = "building fix-round";
+  const waveCase = (args: string[], by: [string, string?] = ["building", "fix-round"], files: Record<string, string> = {}) =>
+    scratch([EPIC, ...args], { [comments(197)]: { stdout: row(900, `<!-- sdd-wave -->\n(rendered)\n${trailer({ waves: [], panel: [], by: maker(...by) })}\n`) } }, "Anonymous", files);
+  const panel = (pr: string[], round: string, by: string[], extra: string[] = []) => ["panel", ...pr, "--round", round, "--verdict", "MERGE", ...extra, ...by];
+  const asBy = (by: string) => ["--by", by];
+  const runLog = () => (existsSync(runs()) ? readFileSync(runs(), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Record<string, string>) : []).map((r) => [r.skill, r.step, r.artifact]);
+  const W = "acme/app#197 <!-- sdd-wave -->";
+
+  test("panel round 1 then round 2 under the comment's own maker count a Run each", async () => {
+    for (const round of ["1", "2"]) assert.equal((await runCase("wave", waveCase(panel(["--pr", P], round, asBy(FIX))))).code, 0);
+    assert.deepEqual(runLog(), [["building", "fix-round", `${W} ${P} round 1`], ["building", "fix-round", `${W} ${P} round 2`]]);
+  });
+
+  test("round 2 written by panel, panel with --report and outcomes counts one Run", async () => {
+    const files = { "merged.json": '{"findings":[]}' };
+    const calls = [panel(["--pr", P], "2", asBy(FIX)), panel(["--pr", P], "2", asBy(FIX), ["--report", `${P}#issuecomment-1`]), ["outcomes", "--gate", "main", "--pr", P, "--round", "2", "--merged", "merged.json", ...asBy(FIX)]];
+    for (const args of calls) assert.equal((await runCase("wave", waveCase(args, undefined, files))).code, 0);
+    assert.deepEqual(runLog(), [["building", "fix-round", `${W} ${P} round 2`]]);
+  });
+
+  test("another pull request, no --pr, another Step and no --by each count a Run, and add counts none", async () => {
+    const calls: [string[], [string, string?]?][] = [
+      [panel(["--pr", Q], "1", asBy(FIX))],
+      [panel([], "1", asBy(FIX))],
+      [panel(["--pr", P], "1", asBy("building main-gate"))],
+      [panel(["--pr", P], "1", asBy(FIX))],
+      [panel(["--pr", P], "1", []), ["building"]],
+      [["add", "--n", "2", "--tickets", "10", "--workers", "w", "--started", "2026-11-02T00:00:00Z", "--edges", "none", ...asBy(FIX)]],
+    ];
+    for (const [args, by] of calls) assert.equal((await runCase("wave", waveCase(args, by))).code, 0);
+    assert.deepEqual(runLog(), [
+      ["building", "fix-round", `${W} ${Q} round 1`],
+      ["building", "fix-round", `${W} round 1`],
+      ["building", "main-gate", `${W} ${P} round 1`],
+      ["building", "fix-round", `${W} ${P} round 1`],
+      ["building", "", `${W} ${P} round 1`],
+    ]);
+  });
+});

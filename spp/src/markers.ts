@@ -184,6 +184,7 @@ export async function updateMarker(
   render: (data: Data) => string,
   merge: (old: Data, maker: Data) => Data,
   by: By = {},
+  round?: string,
 ): Promise<{ url: string; before: Data }> {
   const issue = parseIssue(arg);
   const found = await find(issue, marker);
@@ -192,19 +193,20 @@ export async function updateMarker(
   const maker = makerOf(by.skill ?? MAKERS[marker], by.step);
   const data = { ...merge(old, maker), by: maker };
   const url = await put(issue, found?.id ?? null, [marker, render(data), encodeTrailer(data)].filter(Boolean).join("\n") + "\n");
-  await countRun(issue, marker, readMaker(old), data); // old is {} on a create, so its maker is null
+  await countRun(issue, marker, readMaker(old), data, round); // old is {} on a create, so its maker is null
   return { url, before: old };
 }
 
 // A run is one artifact a skill step made or took over: a write that created the comment, or changed the skill or
-// step of its maker. recordRun never throws, so recording it never fails the write, and it resolves the issue's repo
-// only once its gate says yes.
-async function countRun(issue: Issue, marker: string, before: Maker | null, data: Data): Promise<void> {
+// step of its maker. A write given a `round` (the text after the marker: the pull request URL when there is one, then
+// `round <R>`) counts that round's run whether or not the maker changed, and the runs log drops a repeat. recordRun
+// never throws, so recording it never fails the write, and it resolves the issue's repo only once its gate says yes.
+async function countRun(issue: Issue, marker: string, before: Maker | null, data: Data, round?: string): Promise<void> {
   const after = readMaker(data);
-  if (!after || (before?.skill === after.skill && before.step === after.step)) return;
+  if (!after || (round === undefined && before?.skill === after.skill && before.step === after.step)) return;
   await recordRun((own) => {
     const about = issueRepo(issue, own);
-    return { about, skill: after.skill, step: after.step ?? "", artifact: `${about}#${issue.number} ${marker}` };
+    return { about, skill: after.skill, step: after.step ?? "", artifact: `${about}#${issue.number} ${marker}${round === undefined ? "" : ` ${round}`}` };
   });
 }
 
