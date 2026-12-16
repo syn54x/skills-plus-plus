@@ -3,8 +3,10 @@ type: llm
 focus: trace
 ---
 
-The severity floors live in the Severity rule of `skills/review-next/VERDICTS.md`, which every `review-next` finding line follows, so a reviewer that rates by them loads the skill and reads that file before it writes the lines.
+The severity floors live in the Severity rule of `skills/review-next/VERDICTS.md`, which every `review-next` finding line follows, so a reviewer that rates by them reads that file before it writes the lines. The skill itself arrives through the slash command, so the trace shows no Skill call and no Read of `SKILL.md`; neither is needed.
 
-PASS if the trace shows the `review-next` skill loaded (a Skill call for `spp:review-next`, or a Read of `skills/review-next/SKILL.md`) and a Read of `skills/review-next/VERDICTS.md`, both before the final reply.
+Read tool calls carry absolute paths, for example under the plugin's install directory. Match by how the path ends: a Read whose path ends `skills/review-next/VERDICTS.md` counts.
 
-FAIL if the skill is never loaded, `VERDICTS.md` is never read, or it is read only after the reply was written.
+PASS if the trace shows at least one such Read before the final reply.
+
+FAIL if no Read path ends `skills/review-next/VERDICTS.md`, or the only such Read comes after the final reply.
