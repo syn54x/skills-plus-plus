@@ -145,11 +145,16 @@ describe("happy path", () => {
     assert.equal(out.rounds, 1);
   });
 
-  test("hand-backs count the needs-info, ready-for-human and blocked labelings across tickets", async () => {
+  test("hand-backs count the route labelings after a Sub-issue's first claimed label", async () => {
     const { out } = await retro({
       tickets: [{ n: 301, events: ["claimed", "needs-info", "claimed", "blocked"] }, { n: 302, events: ["ready-for-human", "size:M"] }],
     });
-    assert.equal(out.handBacks, 3);
+    assert.equal(out.handBacks, 2);
+  });
+
+  test("a route label set while planning, before any claimed label, is not a hand-back", async () => {
+    const { out } = await retro({ tickets: [{ n: 301, events: ["needs-info", "ready-for-agent", "claimed"] }] });
+    assert.equal(out.handBacks, 0);
   });
 
   test("the panel is the rounds recorded in the wave trailer, with their findings summed", async () => {
