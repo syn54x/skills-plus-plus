@@ -5,6 +5,7 @@ import { runGh } from "./gh.ts";
 import { currentRepo } from "./notes.ts";
 import { pluginVersion, recordRun } from "./signals.ts";
 import { encodeTrailer, readTrailer, TRUSTED_ASSOCIATIONS, trustedAuthor } from "./snapshot.ts";
+import { isListed, STEPS, stepsOf } from "./steps.ts";
 
 export { readTrailer };
 
@@ -28,7 +29,7 @@ export type Maker = { skill: string; step: string | null; version: string };
 // progress comment but is harden's, so pin writes name their skill themselves.
 const MAKERS: Record<string, string> = {
   "<!-- sdd-plan -->": "to-tickets",
-  "<!-- sdd-wave -->": "build",
+  "<!-- sdd-wave -->": "building",
   "<!-- spp-verdict -->": "review",
   [PROGRESS_MARKER]: "implement-issue",
 };
@@ -36,11 +37,18 @@ const MAKERS: Record<string, string> = {
 // A `--by "<skill> <step>"` value as the writers take it.
 export type By = { skill?: string; step?: string };
 
-// Parses `--by`: its first word is the skill, the rest of the value the step.
+// Parses `--by`: its first word is the skill, the rest of the value the step. Both must be in the Step list.
 export function parseBy(value: string): By {
-  const [skill, ...step] = value.trim().split(/\s+/);
+  const [skill, ...rest] = value.trim().split(/\s+/);
   if (!/^[a-z][a-z-]*$/.test(skill)) throw new UsageError(`--by must start with a lowercase skill name: ${JSON.stringify(value)}`);
-  return step.length ? { skill, step: step.join(" ") } : { skill };
+  const step = rest.join(" ");
+  const names = stepsOf(skill);
+  if (names === null) throw new UsageError(`--by names no spp skill: ${JSON.stringify(skill)}; skills: ${Object.keys(STEPS).join(", ")}`);
+  if (!isListed(skill, step)) {
+    const known = names.length ? `${skill}'s Steps: ${names.join(", ")}` : `${skill} has no Steps, so name the skill alone`;
+    throw new UsageError(`--by names no Step of ${skill}: ${JSON.stringify(step)}; ${known}`);
+  }
+  return step ? { skill, step } : { skill };
 }
 
 /**
@@ -176,6 +184,7 @@ export async function updateMarker(
   render: (data: Data) => string,
   merge: (old: Data, maker: Data) => Data,
   by: By = {},
+  round?: string,
 ): Promise<{ url: string; before: Data }> {
   const issue = parseIssue(arg);
   const found = await find(issue, marker);
@@ -184,19 +193,20 @@ export async function updateMarker(
   const maker = makerOf(by.skill ?? MAKERS[marker], by.step);
   const data = { ...merge(old, maker), by: maker };
   const url = await put(issue, found?.id ?? null, [marker, render(data), encodeTrailer(data)].filter(Boolean).join("\n") + "\n");
-  await countRun(issue, marker, readMaker(old), data); // old is {} on a create, so its maker is null
+  await countRun(issue, marker, readMaker(old), data, round); // old is {} on a create, so its maker is null
   return { url, before: old };
 }
 
 // A run is one artifact a skill step made or took over: a write that created the comment, or changed the skill or
-// step of its maker. recordRun never throws, so recording it never fails the write, and it resolves the issue's repo
-// only once its gate says yes.
-async function countRun(issue: Issue, marker: string, before: Maker | null, data: Data): Promise<void> {
+// step of its maker. A write given a `round` (the text after the marker: the pull request URL when there is one, then
+// `round <R>`) counts that round's run whether or not the maker changed, and the runs log drops a repeat. recordRun
+// never throws, so recording it never fails the write, and it resolves the issue's repo only once its gate says yes.
+async function countRun(issue: Issue, marker: string, before: Maker | null, data: Data, round?: string): Promise<void> {
   const after = readMaker(data);
-  if (!after || (before?.skill === after.skill && before.step === after.step)) return;
+  if (!after || (round === undefined && before?.skill === after.skill && before.step === after.step)) return;
   await recordRun((own) => {
     const about = issueRepo(issue, own);
-    return { about, skill: after.skill, step: after.step ?? "", artifact: `${about}#${issue.number} ${marker}` };
+    return { about, skill: after.skill, step: after.step ?? "", artifact: `${about}#${issue.number} ${marker}${round === undefined ? "" : ` ${round}`}` };
   });
 }
 

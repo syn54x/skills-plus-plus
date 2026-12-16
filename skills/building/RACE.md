@@ -40,7 +40,7 @@ A raced gate is a **Review race**: today's review and `review-next` both read th
    ```
 
    `<sha>` is the head both reviews read. A verdict is `name=value[,name=value...]`: `spec`, `coherence` and `quality` each `pass` or `fail` as that review gave it (`review-next`'s from its `(review-next)` headings), and, where the panel ran, `panel` as its Verdict line's value without the `Verdict: ` label: `panel=MERGE`, `panel="FIX FIRST"` or `panel="HUMAN DECISION"`. Each cost flag is the sum of the usage the harness reported for that review's reviewer runs in the round, its verifiers or Personas included (`CLAUDE-CODE.md` says where to read it); leave a flag out when the harness reported none.
-6. **Mark the last round's findings.** When `R` is above 1, mark what the fix settled on round `R-1`'s entry, as Fixed below says: `spp wave <epic> outcomes --gate <gate> --pr <url> --round <R-1> --set <id>=fixed[,<id>=fixed...]`.
+6. **Mark the last round's findings.** When `R` is above 1, mark what the fix settled on round `R-1`'s entry, as Fixed below says: `spp wave <epic> outcomes --gate <gate> --pr <url> --round <R-1> --set <id>=fixed[,<id>=fixed...] --by "building race"`.
 7. **Only then follow today's verdict.** At the Slice gate, run `spp next` again; it routes from today's verdicts alone. At the Main gate, read the verdict as `EPIC.md`'s Main gate does.
 
 ## What the author gets

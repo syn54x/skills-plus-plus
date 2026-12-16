@@ -149,19 +149,27 @@ describe("--pin <body-file>", () => {
     assert.deepEqual(Object.keys(readTrailer(body(writes[0]))!), [...Object.keys(old), "verifyPin", "assumptions", "verifyPinBy", "by"]);
   });
 
-  test("--by \"triage re-pin\" records the pin as triage's, step re-pin", async () => {
-    const r = await runCase("lint", bodyCase(withAssumptions(THREE), "", "ticket\n12\n--pin\nbody.md\n--by\ntriage re-pin\n"));
+  test("--by \"triaging re-pin\" records the pin as triaging's, step re-pin", async () => {
+    const r = await runCase("lint", bodyCase(withAssumptions(THREE), "", "ticket\n12\n--pin\nbody.md\n--by\ntriaging re-pin\n"));
     assert.equal(r.code, 0, r.stderr);
-    assert.deepEqual(readTrailer(body((r.writes as Write[])[0]))?.verifyPinBy, { skill: "triage", version: VERSION, step: "re-pin" });
+    assert.deepEqual(readTrailer(body((r.writes as Write[])[0]))?.verifyPinBy, { skill: "triaging", version: VERSION, step: "re-pin" });
   });
 
   test("--by without --pin, or with a first word that is no skill name, exits 2 with usage and writes nothing", async () => {
-    for (const args of ["ticket\n12\n--by\ntriage re-pin\n", "ticket\n12\n--pin\nbody.md\n--by\nTriage re-pin\n", "ticket\n12\n--pin\nbody.md\n--by\n"]) {
+    for (const args of ["ticket\n12\n--by\ntriaging re-pin\n", "ticket\n12\n--pin\nbody.md\n--by\nTriaging re-pin\n", "ticket\n12\n--pin\nbody.md\n--by\n"]) {
       const r = await runCase("lint", pinCase("hardened", "", undefined, args));
       assert.equal(r.code, 2, args);
       assert.match(r.stderr, /usage: spp lint ticket .*--by/);
       assert.deepEqual(r.writes, []);
     }
+  });
+
+  test('--by "triaging nope" on a body that passes exits 2, prints triaging\'s Steps before the usage, and writes nothing', async () => {
+    const r = await runCase("lint", bodyCase(withAssumptions(THREE), "", "ticket\n12\n--pin\nbody.md\n--by\ntriaging nope\n"));
+    assert.equal(r.code, 2);
+    assert.equal(r.stderr.split("\n")[0], `spp lint ticket: --by names no Step of triaging: "nope"; triaging's Steps: re-pin`);
+    assert.match(r.stderr, /usage: spp lint ticket/);
+    assert.deepEqual(r.writes, []);
   });
 
   test("a body file whose Verify block differs from the issue's pins nothing and exits 1 with pin-match", async () => {

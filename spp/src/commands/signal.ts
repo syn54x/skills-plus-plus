@@ -4,7 +4,8 @@
  * step named by `--by` and to the plugin version in `--maker-version`, or to the current plugin version without it.
  * It records nothing under `CI`, outside an Attended session, or when the Routing block's Self-improvement mode is Off,
  * and says why, as it does for a Signal the log already holds (the same fingerprint and evidence). The repo is the
- * current checkout's origin. `--by` is parsed as on every other command. It has no `--json`.
+ * current checkout's origin. `--by` is parsed as on every other command, and its skill and step must be in the Step
+ * list. It has no `--json`.
  *
  * @module
  */
@@ -30,7 +31,7 @@ export const USAGE = `usage: spp signal <category> --by "<skill> [step]" --evide
  *   `spp signal: <reason>` on stderr.
  * @example
  * ```bash
- * spp signal step-unclear --by "harden 3" --evidence "Verify named a missing script"
+ * spp signal step-unclear --by "building gate" --evidence "Verify named a missing script"
  * ```
  */
 export function run(args: string[]): Promise<number> {

@@ -39,15 +39,15 @@ const lines = (log: string) => readFileSync(log, "utf8").split("\n").filter(Bool
 describe("happy path", () => {
   test("attended, CI unset, mode Anonymous: spp signal records one Signal with all eight fields", () => {
     const c = checkout();
-    const r = spp(c, ["signal", "step-unclear", "--by", "harden 3", "--evidence", "Verify named a missing script"]);
-    const fp = fingerprint("harden", "3", "step-unclear");
+    const r = spp(c, ["signal", "step-unclear", "--by", "building gate", "--evidence", "Verify named a missing script"]);
+    const fp = fingerprint("building", "gate", "step-unclear");
     assert.equal(r.code, 0, r.stderr);
-    assert.equal(r.stdout, `recorded step-unclear harden 3 ${fp}\n`);
+    assert.equal(r.stdout, `recorded step-unclear building gate ${fp}\n`);
     assert.equal(c.log.endsWith("acme__app.signals.jsonl"), true);
     const [s, ...rest] = lines(c.log);
     assert.deepEqual(rest, []);
     assert.deepEqual(Object.keys(s).sort(), ["at", "category", "evidence", "fingerprint", "repo", "skill", "step", "version"]);
-    assert.deepEqual({ ...s, at: "" }, { at: "", repo: "acme/app", category: "step-unclear", skill: "harden", step: "3", version, evidence: "Verify named a missing script", fingerprint: fp });
+    assert.deepEqual({ ...s, at: "" }, { at: "", repo: "acme/app", category: "step-unclear", skill: "building", step: "gate", version, evidence: "Verify named a missing script", fingerprint: fp });
     assert.ok(!Number.isNaN(Date.parse(s.at)));
   });
 
@@ -70,18 +70,18 @@ describe("happy path", () => {
 
   test("feedback pending groups by fingerprint, most Signals first, with every evidence text", () => {
     const c = checkout();
-    for (const [cat, by, ev] of [["step-unclear", "harden 3", "a"], ["brief-gap", "build", "c"], ["step-unclear", "harden 3", "b"]]) {
+    for (const [cat, by, ev] of [["step-unclear", "building gate", "a"], ["brief-gap", "build", "c"], ["step-unclear", "building gate", "b"]]) {
       assert.equal(spp(c, ["signal", cat, "--by", by, "--evidence", ev]).code, 0);
     }
     const r = spp(c, ["feedback", "pending", "--json"]);
     assert.equal(r.code, 0, r.stderr);
     assert.deepEqual(JSON.parse(r.stdout), [
-      { fingerprint: fingerprint("harden", "3", "step-unclear"), skill: "harden", step: "3", category: "step-unclear", count: 2, versions: { [version]: 2 }, evidence: ["a", "b"] },
-      { fingerprint: fingerprint("build", "", "brief-gap"), skill: "build", step: "", category: "brief-gap", count: 1, versions: { [version]: 1 }, evidence: ["c"] },
+      { fingerprint: fingerprint("building", "gate", "step-unclear"), skill: "building", step: "gate", category: "step-unclear", count: 2, versions: { [version]: 2 }, evidence: ["a", "b"] },
+      { fingerprint: fingerprint("building", "", "brief-gap"), skill: "building", step: "", category: "brief-gap", count: 1, versions: { [version]: 1 }, evidence: ["c"] },
     ]);
     const text = spp(c, ["feedback", "pending"]);
     assert.equal(text.code, 0, text.stderr);
-    assert.equal(text.stdout, `${fingerprint("harden", "3", "step-unclear")} 2 harden 3 step-unclear\n${fingerprint("build", "", "brief-gap")} 1 build  brief-gap\n`);
+    assert.equal(text.stdout, `${fingerprint("building", "gate", "step-unclear")} 2 building gate step-unclear\n${fingerprint("building", "", "brief-gap")} 1 building  brief-gap\n`);
   });
 
   test('--by "triage" with no step records step "" and the matching fingerprint', () => {
@@ -96,7 +96,7 @@ describe("happy path", () => {
 });
 
 describe("edge cases", () => {
-  const args = ["signal", "step-unclear", "--by", "harden 3", "--evidence", "x"];
+  const args = ["signal", "step-unclear", "--by", "building gate", "--evidence", "x"];
 
   test("CI=true with the attended variable set records nothing: not recorded: CI", () => {
     const c = checkout();
@@ -130,7 +130,7 @@ describe("edge cases", () => {
     assert.equal(spp(c, [...args.slice(0, -1), "y"]).code, 0);
     const r = spp(c, ["feedback", "pending"]);
     assert.equal(r.code, 0, r.stderr);
-    assert.equal(r.stdout, `${fingerprint("harden", "3", "step-unclear")} 2 harden 3 step-unclear\n`);
+    assert.equal(r.stdout, `${fingerprint("building", "gate", "step-unclear")} 2 building gate step-unclear\n`);
   });
 
   test("no log file: feedback pending --json prints [] and plain prints nothing", () => {
@@ -144,7 +144,7 @@ describe("edge cases", () => {
 describe("error paths", () => {
   test("an unknown category exits 2 with the usage on stderr and no log file", () => {
     const c = checkout();
-    const r = spp(c, ["signal", "not-a-category", "--by", "harden 3", "--evidence", "x"]);
+    const r = spp(c, ["signal", "not-a-category", "--by", "building gate", "--evidence", "x"]);
     assert.equal(r.code, 2);
     assert.match(r.stderr, /usage: spp signal/);
     assert.equal(existsSync(c.log), false);
@@ -152,7 +152,7 @@ describe("error paths", () => {
 
   test("a missing --evidence or --by exits 2 with the usage on stderr", () => {
     const c = checkout();
-    for (const args of [["--by", "harden 3"], ["--evidence", "x"]]) {
+    for (const args of [["--by", "building gate"], ["--evidence", "x"]]) {
       const r = spp(c, ["signal", "step-unclear", ...args]);
       assert.equal(r.code, 2);
       assert.match(r.stderr, /usage: spp signal/);
@@ -212,7 +212,7 @@ describe("fix round (Refs #342)", () => {
   // F12: the duplicate check lived in one caller; the log module now holds it for every writer.
   test("the same Signal twice is recorded once; the second says it is already in the Signal log", () => {
     const c = checkout();
-    const args = ["signal", "step-unclear", "--by", "harden 3", "--evidence", "x"];
+    const args = ["signal", "step-unclear", "--by", "building gate", "--evidence", "x"];
     assert.equal(spp(c, args).code, 0);
     const again = spp(c, args);
     assert.deepEqual([again.code, again.stdout], [0, "not recorded: already in the Signal log\n"]);
@@ -272,5 +272,36 @@ describe("fix round 3 (Refs #346)", () => {
     assert.ok("run" in (await recordRun(run, env, c.dir)));
     assert.deepEqual(await recordRun(run, env, c.dir), { skipped: "already in the runs log" });
     assert.ok("run" in (await recordRun({ ...run, step: "" }, env, c.dir)));
+  });
+});
+
+describe("the Step list (#616)", () => {
+  test('--by "building panel-fix-4" exits 2, prints building\'s Steps, and records nothing', () => {
+    const c = checkout();
+    const r = spp(c, ["signal", "other", "--by", "building panel-fix-4", "--evidence", "x"]);
+    assert.equal(r.code, 2);
+    assert.equal(r.stderr.split("\n")[0], 'spp signal: --by names no Step of building: "panel-fix-4"; building\'s Steps: gate, fix-round, hand-back, merge, main-gate, race, hand-over');
+    assert.match(r.stderr, /usage: spp signal/);
+    assert.equal(existsSync(c.log), false);
+  });
+
+  test("an unknown skill, and a Step given to a skill with none, each exit 2 and record nothing", () => {
+    const c = checkout();
+    const unknown = spp(c, ["signal", "other", "--by", "bulding", "--evidence", "x"]);
+    assert.equal(unknown.code, 2);
+    assert.match(unknown.stderr.split("\n")[0], /^spp signal: --by names no spp skill: "bulding"; skills: ask-spp, auto-grill, build, building, .*, writing-for-humans, spp$/);
+    const empty = spp(c, ["signal", "other", "--by", `harden 3`, "--evidence", "x"]);
+    assert.equal(empty.code, 2);
+    assert.equal(empty.stderr.split("\n")[0], 'spp signal: --by names no Step of harden: "3"; harden has no Steps, so name the skill alone');
+    assert.equal(existsSync(c.log), false);
+  });
+
+  test("a listed Step and a skill alone are recorded with the skill and Step given", () => {
+    const c = checkout();
+    for (const by of ["building gate", "implement-issue fix round", "spp"]) {
+      const r = spp(c, ["signal", "other", "--by", by, "--evidence", "x"]);
+      assert.equal(r.code, 0, r.stderr);
+    }
+    assert.deepEqual(lines(c.log).map((s) => [s.skill, s.step]), [["building", "gate"], ["implement-issue", "fix round"], ["spp", ""]]);
   });
 });

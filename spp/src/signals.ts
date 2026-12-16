@@ -2,8 +2,8 @@
 // skill step and plugin version that made the corrected artifact). `recordSignal` is the only writer: it checks the
 // gates once, then builds its input, so a caller passes a builder and never checks the gates itself. It writes to the
 // log of the checkout it runs in, never another repo's, and drops a Signal the log already holds.
-// `pendingCandidates` reads the log grouped by fingerprint. The runs log beside it counts each skill step's runs, the
-// denominator every report needs.
+// `pendingCandidates` reads the log grouped by skill, Step as read and category. The runs log beside it counts each
+// skill step's runs, the denominator every report needs.
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -12,6 +12,7 @@ import { isAttended } from "./attended.ts";
 import { notesFile } from "./notes-log.ts";
 import { currentRepo } from "./notes.ts";
 import { lowerMode, readSelfImprovementMode, SELF_IMPROVEMENT_MODES, type SelfImprovementMode, selfImprovementModeOf } from "./routing.ts";
+import { isListed } from "./steps.ts";
 
 /** The categories a Signal may carry: the 15 of `skills/close-epic/FEEDBACK.md`, then the five the Signal sources add. */
 export const SIGNAL_CATEGORIES = [
@@ -35,15 +36,21 @@ export type FeedbackCandidate = {
   fingerprint: string;
   /** The skill the Signals are charged to. */
   skill: string;
-  /** The step within the skill, or `""` when none was named. */
+  /**
+   * The step within the skill as read, or `""` when none was named or the Step list does not hold the one logged.
+   * A group of Signals already filed or skipped keeps the step they were logged with.
+   */
   step: string;
   /** What was corrected. */
   category: SignalCategory;
-  /** How many Signals the log holds for this fingerprint. */
+  /** How many Signals of the log read into this group: one under an unlisted Step counts for its skill alone. */
   count: number;
   /** The same count by the plugin version each Signal was charged to. */
   versions: Record<string, number>;
-  /** Each Signal's evidence, oldest first. */
+  /**
+   * Each Signal's evidence, oldest first. An undecided Signal whose Step the list does not hold reads
+   * `<evidence> (logged under Step "<step>")`.
+   */
   evidence: string[];
   /** The lowest mode the group's Signals carry, present only when one about another repo's issue carries one. */
   mode?: SelfImprovementMode;
@@ -193,11 +200,26 @@ export function logLines<T>(file: string): Partial<T>[] {
   return out;
 }
 
-/** The runs of one skill step (`step` exactly as a Signal stores it, `""` for none), keyed by plugin version. */
+// A logged skill as read (ADR 0017): `build` as `building`, the one old spelling read as another skill.
+const skillAsRead = <T extends string | undefined>(skill: T): T => (skill === "build" ? "building" : skill) as T;
+
+// A logged Step as read (ADR 0017): kept when the Step list holds it for the skill, no Step otherwise.
+const stepAsRead = (skill: string, step: unknown): string => (typeof step === "string" && isListed(skill, step) ? step : "");
+
+/**
+ * The runs of one skill step, keyed by plugin version. Each Run is counted as read: a `build` Run as a `building`
+ * one, and a Step the list does not hold for the skill as no Step; Runs that read as one skill, Step and artifact
+ * count once.
+ */
 export function runCounts(repo: string, skill: string, step: string): Record<string, number> {
   const counts: Record<string, number> = {};
+  const seen = new Set<string>();
   for (const r of logLines<Run>(runsFile(stateEnv(process.env), repo))) {
-    if (r.skill === skill && r.step === step && typeof r.version === "string") counts[r.version] = (counts[r.version] ?? 0) + 1;
+    const s = skillAsRead(r.skill);
+    if (s !== skill || stepAsRead(s, r.step) !== step || typeof r.version !== "string") continue;
+    if (seen.has(String(r.artifact))) continue;
+    seen.add(String(r.artifact));
+    counts[r.version] = (counts[r.version] ?? 0) + 1;
   }
   return counts;
 }
@@ -221,31 +243,8 @@ export function recordDecision(repo: string, d: Omit<Decision, "at">): Decision 
 /** The repo's decisions, oldest first; a torn or blank line is skipped. */
 export const readDecisions = (repo: string): Partial<Decision>[] => logLines<Decision>(decisionsFile(stateEnv(process.env), repo));
 
-// The log's Signals grouped by fingerprint, with each group's latest `at`, the lowest mode they carry (a value that is
-// no mode is ignored) and the other repos they are about.
-function groups(repo: string): Map<string, { c: FeedbackCandidate; latest: number }> {
-  const out = new Map<string, { c: FeedbackCandidate; latest: number }>();
-  for (const s of logLines<Signal>(signalsFile(stateEnv(process.env), repo)) as Signal[]) {
-    if (typeof s.fingerprint !== "string") continue;
-    const g = out.get(s.fingerprint) ?? { c: { fingerprint: s.fingerprint, skill: s.skill, step: s.step, category: s.category, count: 0, versions: {}, evidence: [] }, latest: -Infinity };
-    g.c.count++;
-    g.c.versions[s.version] = (g.c.versions[s.version] ?? 0) + 1;
-    g.c.evidence.push(s.evidence);
-    if (SELF_IMPROVEMENT_MODES.includes(s.mode!)) g.c.mode = lowerMode(g.c.mode ?? "Full Detail", s.mode!);
-    if (typeof s.about === "string" && !g.c.about?.includes(s.about)) g.c.about = [...(g.c.about ?? []), s.about];
-    g.latest = Math.max(g.latest, Date.parse(s.at));
-    out.set(s.fingerprint, g);
-  }
-  return out;
-}
-
-/** One fingerprint's group over every Signal in the log, whatever was decided on it; null when the log has none. */
-export const candidate = (repo: string, fp: string): FeedbackCandidate | null => groups(repo).get(fp)?.c ?? null;
-
-// The log's Signals grouped by fingerprint, most Signals first, then by fingerprint; none when there is no log yet.
-// A skipped fingerprint never comes back, and a filed one only once a Signal later than its last filing is recorded;
-// a created line alone leaves the candidate pending.
-export function pendingCandidates(repo: string): FeedbackCandidate[] {
+// The skipped fingerprints and each filed fingerprint's last filing time.
+function decided(repo: string): { skipped: Set<string>; filed: Map<string, number> } {
   const skipped = new Set<string>();
   const filed = new Map<string, number>();
   for (const d of readDecisions(repo)) {
@@ -253,7 +252,47 @@ export function pendingCandidates(repo: string): FeedbackCandidate[] {
     if (d.decision === "skipped") skipped.add(d.fingerprint);
     if (d.decision === "filed") filed.set(d.fingerprint, Math.max(filed.get(d.fingerprint) ?? -Infinity, Date.parse(d.at ?? "")));
   }
-  return [...groups(repo).values()]
+  return { skipped, filed };
+}
+
+// The log's Signals grouped as read, with each group's latest `at`, the lowest mode they carry (a value that is no
+// mode is ignored) and the other repos they are about. A Signal whose stored fingerprint was skipped, or filed at or
+// after its `at`, stays in that fingerprint's group as logged. Any other is grouped by its skill and Step as read and
+// its category, and a Step dropped on the way is kept in its evidence. The log is never rewritten.
+function groups(repo: string, { skipped, filed }: ReturnType<typeof decided>): Map<string, { c: FeedbackCandidate; latest: number }> {
+  const out = new Map<string, { c: FeedbackCandidate; latest: number }>();
+  for (const s of logLines<Signal>(signalsFile(stateEnv(process.env), repo)) as Signal[]) {
+    if (typeof s.fingerprint !== "string") continue;
+    const kept = skipped.has(s.fingerprint) || Date.parse(s.at) <= (filed.get(s.fingerprint) ?? -Infinity);
+    const skill = kept ? s.skill : skillAsRead(s.skill);
+    const step = kept ? s.step : stepAsRead(skill, s.step);
+    const fp = kept ? s.fingerprint : fingerprint(skill, step, s.category);
+    const evidence = kept || step === (s.step ?? "") ? s.evidence : `${s.evidence} (logged under Step ${JSON.stringify(s.step)})`;
+    const g = out.get(fp) ?? { c: { fingerprint: fp, skill, step, category: s.category, count: 0, versions: {}, evidence: [] }, latest: -Infinity };
+    g.c.count++;
+    g.c.versions[s.version] = (g.c.versions[s.version] ?? 0) + 1;
+    g.c.evidence.push(evidence);
+    if (SELF_IMPROVEMENT_MODES.includes(s.mode!)) g.c.mode = lowerMode(g.c.mode ?? "Full Detail", s.mode!);
+    if (typeof s.about === "string" && !g.c.about?.includes(s.about)) g.c.about = [...(g.c.about ?? []), s.about];
+    g.latest = Math.max(g.latest, Date.parse(s.at));
+    out.set(fp, g);
+  }
+  return out;
+}
+
+/**
+ * One fingerprint's group over every Signal in the log as read, whatever was decided on it; null when no Signal reads
+ * into it, so a stored fingerprint whose Signals have all regrouped has none.
+ */
+export const candidate = (repo: string, fp: string): FeedbackCandidate | null => groups(repo, decided(repo)).get(fp)?.c ?? null;
+
+// The log's Signals grouped as read, most Signals first, then by fingerprint; none when there is no log yet.
+// A skipped fingerprint never comes back, and a filed one only once a Signal later than its last filing joins its
+// group; a created line alone leaves the candidate pending.
+export function pendingCandidates(repo: string): FeedbackCandidate[] {
+  const d = decided(repo);
+  const { skipped, filed } = d;
+  return [...groups(repo, d).values()]
     .filter((g) => !skipped.has(g.c.fingerprint) && !(g.latest <= (filed.get(g.c.fingerprint) ?? -Infinity)))
     .map((g) => g.c)
     .sort((a, b) => b.count - a.count || (a.fingerprint < b.fingerprint ? -1 : a.fingerprint > b.fingerprint ? 1 : 0));

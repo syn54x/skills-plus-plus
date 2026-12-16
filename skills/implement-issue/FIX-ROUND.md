@@ -24,4 +24,5 @@ Run step 4 of `SKILL.md`. Each Guard is a Test scenario, taken in the plan's ord
 Steps 5 to 9 as usual, with two differences:
 
 - The pull request gets a `## Fix plan` section with one line per entry: the finding ids, the cause, the reach and the guard test (`file::name`). On a slice's fix round the pull request already exists, so push to its branch and edit its body to add the section. A fix pull request into the Epic's integration branch is new, so its body carries the section from the start.
+- Every progress write and Hand-back of a fix round names its maker as `implement-issue fix round`, spelled with the space (`CLAUDE-CODE.md` holds the flag). A round or pull request number goes in the notes or the reason, never in the maker.
 - The report's `notes` names each finding id with its guard test, and each finding you left unfixed, with the reason.

@@ -13,7 +13,7 @@ import { tallySecret, writeSubmissionMode } from "../src/submission.ts";
 import { runCase } from "./harness.ts";
 
 const FEEDBACK = "syn54x/skills-plus-plus";
-const FP = fingerprint("harden", "3", "step-unclear");
+const FP = fingerprint("building", "gate", "step-unclear");
 const URL = `https://github.com/${FEEDBACK}/issues/900`;
 const SEARCH = (fp: string) => `api --paginate -X GET search/issues -f q=${fp} in:body repo:${FEEDBACK} is:issue is:open --jq .items[] | [.number, .html_url, .body, .user.login, .author_association] | @json`;
 const LIST = SEARCH(FP);
@@ -51,17 +51,19 @@ function checkout(mode = "Anonymous", tracked: string[] = [], origin = "acme/app
 const stateEnv = (c: Checkout) => ({ XDG_STATE_HOME: c.state, HOME: c.dir });
 
 function signal(c: Checkout, over: Partial<Signal> = {}): void {
-  const s = { at: "2026-01-01T00:00:00.000Z", repo: "acme/app", category: "step-unclear", skill: "harden", step: "3", version: "2.3.0", evidence: "the step was unclear", ...over };
+  const s = { at: "2026-01-01T00:00:00.000Z", repo: "acme/app", category: "step-unclear", skill: "building", step: "gate", version: "2.3.0", evidence: "the step was unclear", ...over };
   const line: Signal = { ...s, fingerprint: fingerprint(s.skill, s.step, s.category as Signal["category"]) } as Signal;
   const file = signalsFile(stateEnv(c), "acme/app");
   mkdirSync(dirname(file), { recursive: true });
   appendFileSync(file, JSON.stringify(line) + "\n");
 }
 
+// Each Run gets an artifact of its own, since Runs that read as one skill, Step and artifact count once.
+let artifacts = 0;
 function runs(c: Checkout, n: number, over: Partial<Run> = {}): void {
   const file = runsFile(stateEnv(c), "acme/app");
   mkdirSync(dirname(file), { recursive: true });
-  for (let i = 0; i < n; i++) appendFileSync(file, JSON.stringify({ at: "2026-01-01T00:00:00.000Z", repo: "acme/app", skill: "harden", step: "3", version: "2.3.0", artifact: "x", ...over }) + "\n");
+  for (let i = 0; i < n; i++) appendFileSync(file, JSON.stringify({ at: "2026-01-01T00:00:00.000Z", repo: "acme/app", skill: "building", step: "gate", version: "2.3.0", artifact: `x${artifacts++}`, ...over }) + "\n");
 }
 
 function setAuto(c: Checkout, repo = "acme/app"): void {
@@ -123,13 +125,13 @@ describe("happy path", () => {
     assert.equal(lastLine(r.stdout), `filed ${FP} ${URL} created`);
     const [create, post, ...rest] = writes(r);
     assert.deepEqual(rest, []);
-    assert.deepEqual(create.argv.slice(0, 8), ["issue", "create", "-R", FEEDBACK, "--title", "harden 3: step-unclear (2/5 runs)", "--label", "skill-feedback"]);
+    assert.deepEqual(create.argv.slice(0, 8), ["issue", "create", "-R", FEEDBACK, "--title", "building gate: step-unclear (2/5 runs)", "--label", "skill-feedback"]);
     const body = create.argv[9];
-    assert.ok(body.startsWith("<!-- spp-feedback/2 -->\n**Skill:** harden step 3\n**Category:** step-unclear\n"));
+    assert.ok(body.startsWith("<!-- spp-feedback/2 -->\n**Skill:** building step gate\n**Category:** step-unclear\n"));
     assert.match(body, /\*\*Observed:\*\* 2 Signals of this category were charged to this step over 5 recorded runs\./);
     assert.match(body, /\*\*Eval case:\*\* the fix lands with an eval case that reproduces this defect, red before the fix and green after it\./);
     assert.match(body, /\*\*Filed by:\*\* spp, unattended \(Submission mode Auto\)/);
-    assert.deepEqual(readTrailer(body), { fingerprint: FP, skill: "harden", step: "3", category: "step-unclear" });
+    assert.deepEqual(readTrailer(body), { fingerprint: FP, skill: "building", step: "gate", category: "step-unclear" });
     assert.deepEqual(post.argv.slice(0, 4), ["api", "-X", "POST", `repos/${FEEDBACK}/issues/900/comments`]);
     const tally = bodyOf(post);
     assert.ok(tally.startsWith("<!-- spp-feedback-tally -->\n"));
@@ -189,7 +191,7 @@ describe("happy path", () => {
     const r = await feedback(c, ["file", FP], gh);
     assert.equal(r.code, 3, r.stderr);
     assert.deepEqual(writes(r), []);
-    assert.ok(r.stdout.startsWith("title: harden 3: step-unclear (1/2 runs)\n<!-- spp-feedback/2 -->\n"));
+    assert.ok(r.stdout.startsWith("title: building gate: step-unclear (1/2 runs)\n<!-- spp-feedback/2 -->\n"));
     assert.doesNotMatch(r.stdout, /Filed by/);
     assert.match(r.stdout, /\n\n<!-- spp-feedback-tally -->\n/);
     const confirm = /^confirm: ([0-9a-f]{12})$/.exec(lastLine(r.stdout));
@@ -431,7 +433,7 @@ describe("edge cases", () => {
     assert.equal((await feedback(c, ["file", FP], { ...PUBLIC, [LIST]: { stdout: "" }, ...FRESH })).code, 0);
     assert.equal((await feedback(c, ["pending"])).stdout, "");
     signal(c, { at: "2999-01-01T00:00:00.000Z" });
-    assert.equal((await feedback(c, ["pending"])).stdout, `${FP} 2 harden 3 step-unclear\n`);
+    assert.equal((await feedback(c, ["pending"])).stdout, `${FP} 2 building gate step-unclear\n`);
   });
 });
 
@@ -502,7 +504,7 @@ describe("error paths", () => {
     assert.equal(r.code, 1);
     assert.match(r.stderr, /secondary rate limit/);
     assert.deepEqual(decisions(c).map((d) => [d.decision, d.issue]), [["created", 900]]);
-    assert.equal((await feedback(c, ["pending"])).stdout, `${FP} 1 harden 3 step-unclear\n`);
+    assert.equal((await feedback(c, ["pending"])).stdout, `${FP} 1 building gate step-unclear\n`);
     const again = await feedback(c, ["file", FP], {
       ...PUBLIC,
       [VIEW(900)]: open(),
@@ -715,7 +717,7 @@ describe("fix round 2 (Refs #342)", () => {
     signal(c);
     const r = await feedback(c, ["file", FP], { [LIST]: { stdout: "" } });
     assert.equal(r.code, 3, r.stderr);
-    assert.ok(r.stdout.startsWith("title: harden 3: step-unclear (1 Signals, runs not recorded)\n"));
+    assert.ok(r.stdout.startsWith("title: building gate: step-unclear (1 Signals, runs not recorded)\n"));
     assert.match(r.stdout, /^\*\*Observed:\*\* 1 Signals of this category were charged to this step, whose runs are not recorded\.$/m);
     assert.doesNotMatch(r.stdout, /over 0 recorded runs/);
     const tally = r.stdout.slice(r.stdout.indexOf("<!-- spp-feedback-tally -->"));
@@ -743,5 +745,88 @@ describe("fix round 2 (Refs #342)", () => {
     const r = await feedback(c, ["file", FP], { ...PUBLIC, [LIST]: { stdout: "" }, ...FRESH });
     assert.equal(r.code, 0, r.stderr);
     assert.match(bodyOf(writes(r)[1]), /\*\*Evidence:\*\*\n\n- the step named no file/);
+  });
+});
+
+describe("logged Signals and Runs regroup when read (#617)", () => {
+  // Appends a decision line for `fp` to the decisions log.
+  const decide = (c: Checkout, fp: string, decision: "filed" | "skipped", at: string) => {
+    const f = decisionsFile(stateEnv(c), "acme/app");
+    mkdirSync(dirname(f), { recursive: true });
+    appendFileSync(f, JSON.stringify({ at, fingerprint: fp, decision }) + "\n");
+  };
+  const NO_STEP = fingerprint("building", "", "contract-edited");
+
+  test("Signals under unlisted Steps count for their skill alone, the old Step kept in the evidence, and the log is not rewritten", async () => {
+    const c = checkout();
+    signal(c, { category: "contract-edited", step: "panel-fix-2", evidence: "a" });
+    signal(c, { category: "contract-edited", step: "panel-fix-4", evidence: "b" });
+    signal(c, { category: "contract-edited", step: "", evidence: "c" });
+    const before = readFileSync(signalsFile(stateEnv(c), "acme/app"));
+    const r = await feedback(c, ["pending", "--json"]);
+    assert.equal(r.code, 0, r.stderr);
+    assert.deepEqual(r.json, [{ fingerprint: NO_STEP, skill: "building", step: "", category: "contract-edited", count: 3, versions: { "2.3.0": 3 }, evidence: ['a (logged under Step "panel-fix-2")', 'b (logged under Step "panel-fix-4")', "c"] }]);
+    assert.deepEqual(readFileSync(signalsFile(stateEnv(c), "acme/app")), before);
+  });
+
+  test("a skill the list does not hold keeps its name and counts with no Step", async () => {
+    const c = checkout();
+    signal(c, { category: "other", skill: "bulding" });
+    signal(c, { category: "other" });
+    assert.equal((await feedback(c, ["pending"])).stdout, `${fingerprint("bulding", "", "other")} 1 bulding  other\n${fingerprint("building", "gate", "other")} 1 building gate other\n`);
+  });
+
+  test("Signals under a skipped stored fingerprint stay skipped; an undecided one regroups", async () => {
+    const c = checkout();
+    signal(c, { category: "contract-edited", step: "panel-fix-2", evidence: "a" });
+    decide(c, fingerprint("building", "panel-fix-2", "contract-edited"), "skipped", "2026-01-02T00:00:00.000Z");
+    signal(c, { category: "contract-edited", step: "panel-fix-2", evidence: "b", at: "2026-01-03T00:00:00.000Z" });
+    signal(c, { category: "contract-edited", step: "panel-fix-4", evidence: "c" });
+    assert.equal((await feedback(c, ["pending"])).stdout, `${NO_STEP} 1 building  contract-edited\n`);
+  });
+
+  test("a Signal filed under its stored fingerprint keeps that group; a later one under the same Step waits under its skill alone", async () => {
+    const c = checkout();
+    const stored = fingerprint("building", "panel-fix", "contract-edited");
+    signal(c, { category: "contract-edited", step: "panel-fix", evidence: "a" });
+    decide(c, stored, "filed", "2026-01-02T00:00:00.000Z");
+    signal(c, { category: "contract-edited", step: "panel-fix", evidence: "b", at: "2026-01-03T00:00:00.000Z" });
+    assert.equal((await feedback(c, ["pending"])).stdout, `${NO_STEP} 1 building  contract-edited\n`);
+    const r = await feedback(c, ["file", stored], { [SEARCH(stored)]: { stdout: "" } });
+    assert.equal(r.code, 3, r.stderr);
+    assert.ok(r.stdout.startsWith("title: building panel-fix: contract-edited (1 Signals, runs not recorded)\n"), r.stdout);
+  });
+
+  test("build Runs count as building Runs, unlisted Steps count for the skill alone, and a repeated artifact counts once", async () => {
+    const c = checkout();
+    runs(c, 1, { skill: "build", step: "", artifact: "a" });
+    runs(c, 1, { skill: "build", step: "", artifact: "b" });
+    runs(c, 1, { skill: "building", step: "", artifact: "b" });
+    runs(c, 1, { skill: "building", step: "panel-fix", artifact: "c" });
+    runs(c, 1, { skill: "building", step: "gate", artifact: "d" });
+    runs(c, 1, { skill: "build", step: "gate", artifact: "e" });
+    signal(c, { category: "wish", step: "" });
+    signal(c, { category: "wish", step: "gate" });
+    const preview = async (fp: string) => (await feedback(c, ["file", fp], { [SEARCH(fp)]: { stdout: "" } })).stdout.split("\n")[0];
+    assert.equal(await preview(fingerprint("building", "", "wish")), "title: building: wish (1/3 runs)");
+    assert.equal(await preview(fingerprint("building", "gate", "wish")), "title: building gate: wish (1/2 runs)");
+  });
+
+  test("a build Signal is read as a building Signal: one candidate with building's Runs", async () => {
+    const c = checkout();
+    runs(c, 1, { skill: "build", step: "", artifact: "a" });
+    runs(c, 1, { skill: "building", step: "", artifact: "b" });
+    signal(c, { category: "wish", skill: "build", step: "", evidence: "a" });
+    signal(c, { category: "wish", step: "", evidence: "b" });
+    const fp = fingerprint("building", "", "wish");
+    assert.equal((await feedback(c, ["pending"])).stdout, `${fp} 2 building  wish\n`);
+    assert.equal((await feedback(c, ["file", fp], { [SEARCH(fp)]: { stdout: "" } })).stdout.split("\n")[0], "title: building: wish (2/2 runs)");
+  });
+
+  test("a build Signal skipped under its stored fingerprint stays skipped", async () => {
+    const c = checkout();
+    signal(c, { category: "wish", skill: "build", step: "", evidence: "a" });
+    decide(c, fingerprint("build", "", "wish"), "skipped", "2026-01-02T00:00:00.000Z");
+    assert.equal((await feedback(c, ["pending"])).stdout, "");
   });
 });
