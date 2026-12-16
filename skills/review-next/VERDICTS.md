@@ -1,6 +1,14 @@
 # Verdicts and findings
 
-Steps 5 and 6 of the `review-next` skill, and the rules for writing a finding. [`SKILL.md`](SKILL.md) sends you here when you reach step 5.
+Steps 5 and 6 of the `review-next` skill, how to read the Laws, and the rules for writing a finding. [`SKILL.md`](SKILL.md) sends you here at step 2 for the Laws and again when you reach step 5.
+
+## Laws first
+
+Every kind of run reads the Laws before it reads the diff, so the change is judged against each whole rule rather than the part you happen to recall.
+
+- Read in full every document on the Routing block's Laws line, from the head checkout. A folder on the line stands for each file in it. A repo with no Laws line falls back to the documents step 6's **Laws** item names.
+- Only then read the diff.
+- For each ADR whose scope the diff touches, quote its decision and check the diff keeps it. A finding that the diff contradicts an ADR carries that quote and the tag `[ADR-<nnnn>]`. An ADR the diff keeps adds no line to the comment.
 
 ## Step 5: Spec verdict
 
@@ -36,6 +44,12 @@ Each finding is one line, in the shape the retro parses:
 
 Each Critical and Important finding line ends ` · R<R> F<n>`, as [`VERIFY.md`](VERIFY.md) step 4 says; the rule itself stays there.
 
-- **Severity.** Critical: wrong behaviour, a missed requirement, data loss, a broken sibling. Important: the change cannot be trusted until fixed. Minor: polish. A verdict fails as soon as one confirmed Critical or Important finding sits under it. Something the linked issue itself demands is still a finding, marked *ticket-mandated*, for a person to settle.
+- **Severity.** Critical: wrong behaviour, a missed requirement, data loss, a broken sibling. Important: the change cannot be trusted until fixed. Minor: polish. A verdict fails as soon as one confirmed Critical or Important finding sits under it. Four kinds of finding have a floor, a severity they are never rated below, in every kind of run. The floors add no check of their own: they rate a finding wherever a check raises one.
+  - An acceptance criterion or a Test scenario with no test: at least Important. A criterion carrying harden's already-covered mark is held by its named test and is no finding.
+  - A contradicted ADR: Critical.
+  - An Out of Scope item that got built: at least Important.
+  - A broken Law about the pull request body, its title or a commit title: at least Important. A squash merge writes the title and body to the base branch, where no later pull request can correct them.
+
+  Something the linked issue itself demands is still a finding, marked *ticket-mandated*, for a person to settle; the mark never lowers its severity, which stays what the defect earns. A depth finding keeps the severity the Depth check's gate table gives it, and no floor raises it: a question 3 finding stays Minor.
 - **Confidence.** Report only what you can pin to a line and a concrete failure and are at least 80% sure of. Drop old problems the change did not touch (Depth check question 3 aside), lint and type-checker territory, taste, and lines carrying a deliberate suppression.
 - **Law tag.** The bracket names the Law the finding enforces. `source` is a document as the Laws line writes it (`[CLAUDE.md#Prose]`), `ADR-<nnnn>`, `epic` with the decision's name, `ticket` with the section (`[ticket#Interfaces]`), `cited` with the cited document's heading, `skill` with this skill's rule (`[skill#Ticket section]`), or `none` when no written rule covers it. `[none]` is a judgement that no Law applies; it is never a missing tag.

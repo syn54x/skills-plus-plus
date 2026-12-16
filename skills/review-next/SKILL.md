@@ -26,16 +26,17 @@ Done when you are a reviewer that has seen no line of the author's reasoning.
 ```bash
 PR=88   # or its URL
 gh pr view "$PR" --json headRefOid,baseRefName,body,files,comments
-gh pr diff "$PR"
 ```
 
 `HEAD` is `headRefOid` as read now; every check below runs on it and every verdict names it. `BASE` is `baseRefName`. Take the linked issue `N` from a `Closes #N` (or `Fixes`, `Resolves`) line in the body, never from GitHub's closing references, which stay empty on a pull request into a non-default branch. Then sort the run with [`SORT.md`](SORT.md): its table maps the linked issue and what `spp kind N --json` prints to the run.
 
 For a slice or a fix (`sub-issue` or `one-off`), read the linked issue (`gh issue view N --json body,parent`). A Sub-issue has a parent Epic: read its Implementation Decisions and Out of Scope too, and its plan comment's `**Narrowed:**` and `**Deviated:**` lines. A One-off has no Epic, so its own body is the whole spec. Check `HEAD` out detached in a throwaway worktree; that checkout and an unpushed trial merge are the only things you change.
 
+Read the Laws in full as [`VERDICTS.md`](VERDICTS.md) *Laws first* says, and only then the diff (`gh pr diff "$PR"`).
+
 When the request opened `Return, do not post.`, read [`RETURN.md`](RETURN.md) now: it holds for the whole run. Otherwise, when this skill already reviewed an older head of the pull request and a fix has landed since, read [`REREVIEW.md`](REREVIEW.md) now: it replaces steps 4 to 6.
 
-Done when you hold `HEAD`, the run's kind, and the texts the spec is judged against.
+Done when you hold `HEAD`, the run's kind, the texts the spec is judged against, and the Laws, read before the diff.
 
 ## 3. Run the evidence
 
