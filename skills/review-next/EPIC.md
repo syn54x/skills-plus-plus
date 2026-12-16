@@ -27,7 +27,7 @@ Cannot verify: <items | none>
 
 ## Quality (review-next): PASS | FAIL
 - <findings>
-Focuses: <security, data-migration, api-contract | none>
+Focuses: <security, data-migration, api-contract, concurrency | none>
 
 Verify: <n> Sub-issue blocks on `<sha7>`: passed | failed (`<command>`)
 Checks: <reading from spp checks>

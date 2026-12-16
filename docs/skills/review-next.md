@@ -39,9 +39,17 @@ Four kinds of finding have a severity floor, so they reach the Verify pass and c
 
 The last row is there because a squash merge writes the title and body to the base branch, where nothing can correct them later. A finding the linked issue itself asked for is marked *ticket-mandated* for you to settle, and that mark never lowers its severity. A **Depth check** finding keeps the severity the Depth check gives it, so the floors never raise one.
 
+## At an Epic's pull request
+
+On an Epic's pull request, Quality asks two more things of the diff. A slice or a fix review does neither.
+
+- **The `concurrency` focus.** It runs when the diff touches state two requests share, such as a count one request reads and another writes. Its finding names the sequence: this happens, then that, which breaks this. The comment's `Focuses:` line names `concurrency` only when it ran.
+- **The security focus.** It runs on the same trigger as before, and each of its findings names the attacker's input and its effect: the value they send, and what it lets them read, run or change.
+
 ## It's working if
 
 - Every comment it posts opens with the experimental line, and its headings read `(review-next)`.
 - A finding the code disproves appears as a `- REFUTED` line with its evidence, and fails no verdict.
 - A finding tagged `[ADR-<nnnn>]` is Critical and quotes that ADR's decision, and no finding for a missing test, built Out of Scope work or a broken title rule is Minor.
+- On an Epic's pull request, a `concurrency` finding spells out the sequence of steps that breaks, a security finding names the attacker's input and its effect, and `concurrency` appears on the `Focuses:` line only when the diff touches shared state.
 - Your gate still passes or fails on [review](review.md)'s verdict alone.
