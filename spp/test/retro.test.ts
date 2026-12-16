@@ -145,11 +145,16 @@ describe("happy path", () => {
     assert.equal(out.rounds, 1);
   });
 
-  test("hand-backs count the needs-info, ready-for-human and blocked labelings across tickets", async () => {
+  test("hand-backs count the route labelings after a Sub-issue's first claimed label", async () => {
     const { out } = await retro({
       tickets: [{ n: 301, events: ["claimed", "needs-info", "claimed", "blocked"] }, { n: 302, events: ["ready-for-human", "size:M"] }],
     });
-    assert.equal(out.handBacks, 3);
+    assert.equal(out.handBacks, 2);
+  });
+
+  test("a route label set while planning, before any claimed label, is not a hand-back", async () => {
+    const { out } = await retro({ tickets: [{ n: 301, events: ["needs-info", "ready-for-agent", "claimed"] }] });
+    assert.equal(out.handBacks, 0);
   });
 
   test("the panel is the rounds recorded in the wave trailer, with their findings summed", async () => {
@@ -194,7 +199,7 @@ describe("happy path", () => {
   test("the text view prints the numbers and reads not found for what is missing", async () => {
     const r = await runCase(
       "retro",
-      build({ tickets: [{ n: 301, prs: [501], events: ["needs-info"] }], reviews: { 501: { reviews: [spec(`- Minor · [CLAUDE.md#x] · ${LOC} · y`)] } }, args: ["197"] }),
+      build({ tickets: [{ n: 301, prs: [501], events: ["claimed", "needs-info"] }], reviews: { 501: { reviews: [spec(`- Minor · [CLAUDE.md#x] · ${LOC} · y`)] } }, args: ["197"] }),
     );
     assert.equal(r.code, 0, r.stderr);
     assert.equal(

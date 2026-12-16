@@ -45,7 +45,10 @@ export type Retro = {
    * plan comment records no integration branch, since fixes cannot be looked for without it.
    */
   fixPrRounds: number | "not found";
-  /** `labeled` events for `needs-info`, `ready-for-human` and `blocked` on the Sub-issues. */
+  /**
+   * `labeled` events for `needs-info`, `ready-for-human` and `blocked` on the Sub-issues that come after the
+   * Sub-issue's first `claimed` label. A route label set before the first claim is planning, not a Hand-back.
+   */
   handBacks: number;
   /**
    * The panel rounds the wave comment's trailer records (`spp wave <epic> panel`), one per distinct pull request and
@@ -155,7 +158,9 @@ async function collect(arg: string, notFound: string[]): Promise<{ epic: Snapsho
     else if (!prsOf.get(i.url)!.size) notFound.push(`pull request for ${ref(i.url)}`);
     try {
       const labels = await runGh(["api", `repos/${i.repo}/issues/${i.number}/events`, "--paginate", "--jq", '.[] | select(.event == "labeled") | .label.name']);
-      handBacks += labels.split("\n").filter((l) => HAND_BACK_LABELS.includes(l)).length;
+      const seen = labels.split("\n");
+      const claimed = seen.indexOf("claimed"); // events come oldest first
+      if (claimed >= 0) handBacks += seen.slice(claimed + 1).filter((l) => HAND_BACK_LABELS.includes(l)).length;
     } catch {
       notFound.push(`events on ${ref(i.url)}`);
     }
