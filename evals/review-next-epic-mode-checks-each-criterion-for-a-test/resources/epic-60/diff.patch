@@ -1,0 +1,51 @@
+diff --git a/shop/cart.py b/shop/cart.py
+index 1a2b3c4..5d6e7f8 100644
+--- a/shop/cart.py
++++ b/shop/cart.py
+@@ -1,3 +1,9 @@
+-def cart_total(items):
+-    """Sum the item prices in cents."""
+-    return sum(items)
++from shop.coupon import apply_coupon
++
++
++def cart_total(items, coupon=None, today=None):
++    """Sum the item prices in cents, then apply the coupon when there is one."""
++    subtotal = sum(items)
++    if coupon is None:
++        return subtotal
++    return apply_coupon(subtotal, coupon, today)
+diff --git a/shop/coupon.py b/shop/coupon.py
+new file mode 100644
+index 0000000..9a8b7c6
+--- /dev/null
++++ b/shop/coupon.py
+@@ -0,0 +1,11 @@
++class CouponExpired(Exception):
++    """Raised when a coupon is applied after its expiry date."""
++
++
++def apply_coupon(subtotal, coupon, today):
++    """Return the subtotal after the coupon's percent off, or unchanged under its minimum."""
++    if today > coupon["expires"]:
++        raise CouponExpired(coupon["code"])
++    if subtotal < coupon["minimum"]:
++        return subtotal
++    return subtotal - subtotal * coupon["percent"] // 100
+diff --git a/tests/test_cart.py b/tests/test_cart.py
+index 2b3c4d5..6e7f809 100644
+--- a/tests/test_cart.py
++++ b/tests/test_cart.py
+@@ -1,5 +1,12 @@
++from datetime import date
++
+ from shop.cart import cart_total
+
+
+ def test_empty_cart_totals_zero():
+     assert cart_total([]) == 0
++
++
++def test_a_coupon_under_its_minimum_leaves_the_total_unchanged():
++    coupon = {"code": "TENOFF", "minimum": 5000, "percent": 10, "expires": date(2026, 12, 31)}
++    assert cart_total([2000, 1500], coupon, today=date(2026, 12, 1)) == 3500

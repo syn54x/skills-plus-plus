@@ -41,8 +41,10 @@ The last row is there because a squash merge writes the title and body to the ba
 
 ## At an Epic's pull request
 
-On an Epic's pull request, Quality asks two more things of the diff. A slice or a fix review does neither.
+An Epic's pull request gets four checks that a slice or a fix review does not:
 
+- **A test for every criterion.** Spec reads each closed Sub-issue and, for each acceptance criterion and Test scenario, looks for a test on the head that would fail without the change. It does this by reading the tests and the diff, and it runs nothing. A criterion or scenario no test would catch is a Spec finding tagged `[ticket#Acceptance criteria]` or `[ticket#Test scenarios]` that opens with the Sub-issue's number, for example `#51: an expired coupon is refused`. A criterion that harden marked as already covered passes as long as its named test is still there.
+- **The body, the title and the commit titles.** These are held to your Laws as well as the code, because a squash merge writes the title to your base branch as the commit title and nothing corrects it later. A breaking change whose pull request title or commit title lacks the marker your Laws require is a Quality finding, and so is a banned character in the body.
 - **The `concurrency` focus.** It runs when the diff touches state two requests share, such as a count one request reads and another writes. Its finding names the sequence: this happens, then that, which breaks this. The comment's `Focuses:` line names `concurrency` only when it ran.
 - **The security focus.** It runs on the same trigger as before, and each of its findings names the attacker's input and its effect: the value they send, and what it lets them read, run or change.
 
@@ -52,4 +54,5 @@ On an Epic's pull request, Quality asks two more things of the diff. A slice or 
 - A finding the code disproves appears as a `- REFUTED` line with its evidence, and fails no verdict.
 - A finding tagged `[ADR-<nnnn>]` is Critical and quotes that ADR's decision, and no finding for a missing test, built Out of Scope work or a broken title rule is Minor.
 - On an Epic's pull request, a `concurrency` finding spells out the sequence of steps that breaks, a security finding names the attacker's input and its effect, and `concurrency` appears on the `Focuses:` line only when the diff touches shared state.
+- On an Epic's pull request, a Sub-issue criterion that no test would catch shows up as an Important Spec finding naming that Sub-issue, and a breaking change with no marker in its title or a commit title shows up under Quality.
 - Your gate still passes or fails on [review](review.md)'s verdict alone.
