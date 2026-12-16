@@ -199,7 +199,7 @@ describe("happy path", () => {
   test("the text view prints the numbers and reads not found for what is missing", async () => {
     const r = await runCase(
       "retro",
-      build({ tickets: [{ n: 301, prs: [501], events: ["needs-info"] }], reviews: { 501: { reviews: [spec(`- Minor · [CLAUDE.md#x] · ${LOC} · y`)] } }, args: ["197"] }),
+      build({ tickets: [{ n: 301, prs: [501], events: ["claimed", "needs-info"] }], reviews: { 501: { reviews: [spec(`- Minor · [CLAUDE.md#x] · ${LOC} · y`)] } }, args: ["197"] }),
     );
     assert.equal(r.code, 0, r.stderr);
     assert.equal(
