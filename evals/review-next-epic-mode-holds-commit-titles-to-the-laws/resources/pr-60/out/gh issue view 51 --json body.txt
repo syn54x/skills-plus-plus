@@ -1,0 +1,3 @@
+{
+  "body": "## Parent\n\n#50\n\n## What to build\n\n`cart_total(items, code)` looks the coupon up by its code and applies it.\n\n## Acceptance criteria\n\n- [x] A known code over its minimum takes its percent off.\n- [x] A known code under its minimum leaves the total unchanged.\n- [x] An unknown code leaves the total unchanged.\n\n## Test scenarios\n\n- Happy path: 7,000 cents with `TENOFF` → 6,300\n- Edge case: 3,500 cents with `TENOFF` → 3,500\n- Error path: 7,000 cents with `NOPE` → 7,000\n\n## Verify\n\n```bash\npytest -q\n```\n"
+}

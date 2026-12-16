@@ -1,0 +1,3 @@
+9f8e7d6 feat!: prices are stored as integer cents
+8e7d6c5 fix: round a percent-off discount down
+7d6c5b4 docs: say how to run the tests
