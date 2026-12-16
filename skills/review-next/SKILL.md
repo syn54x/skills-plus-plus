@@ -15,7 +15,7 @@ A reviewer that never wrote the code reads one pull request and returns two verd
 
 Input: a pull request number or URL. Use the URL for a pull request in another repo.
 
-**Laws first, at whatever step you enter**, even when told earlier steps are done. Read the head checkout's `CLAUDE.md` or `AGENTS.md`, find the Laws line in its Routing block, and read in full each document on it (a folder means every file in it). Only after those reads come back, open the diff or any file it changes, never in the same turn.
+**Laws first, at whatever step you enter**, even when told earlier steps are done. Read the head checkout's `CLAUDE.md` or `AGENTS.md`, find the Laws line in its Routing block, and read in full each document on it (a folder means every file in it). With no Laws line, read its `GLOSSARY.md`, `CONTRIBUTING.md` and ADR folder instead, whichever exist. Only after those reads come back, open the diff or any file it changes, never in the same turn.
 
 ## 1. Be the fresh reviewer
 
@@ -34,7 +34,7 @@ gh pr view "$PR" --json headRefOid,baseRefName,body,files,comments
 
 For a slice or a fix (`sub-issue` or `one-off`), read the linked issue (`gh issue view N --json body,parent`). A Sub-issue has a parent Epic: read its Implementation Decisions and Out of Scope too, and its plan comment's `**Narrowed:**` and `**Deviated:**` lines. A One-off has no Epic, so its own body is the whole spec. Check `HEAD` out detached in a throwaway worktree; that checkout and an unpushed trial merge are the only things you change.
 
-Read the Laws as **Laws first** says, then the diff: `gh pr diff "$PR"`.
+Read the Laws as **Laws first** says ([`VERDICTS.md`](VERDICTS.md) has the detail), then the diff: `gh pr diff "$PR"`.
 
 When the request opened `Return, do not post.`, read [`RETURN.md`](RETURN.md) now: it holds for the whole run. Otherwise, when this skill already reviewed an older head of the pull request and a fix has landed since, read [`REREVIEW.md`](REREVIEW.md) now: it replaces steps 4 to 6.
 
@@ -42,9 +42,9 @@ Done when you hold `HEAD`, the run's kind, the texts the spec is judged against,
 
 ## 3. Run the evidence
 
-1. **Verify.** Run `spp verify N` yourself from the worktree root, never the block's commands by hand. It runs the linked issue's `## Verify` block only while it matches the pin harden wrote, since anyone who can edit the issue can rewrite those commands. When it refuses (the block is unpinned or changed since hardening), run nothing, post no verdict, and report the refusal to whoever started the review: the issue needs harden again. In a quality-only run there is no block, and the `Verify:` line reads `none`.
+1. **Verify.** Run `spp verify N` yourself from the worktree root, never the block's commands by hand. It runs the linked issue's `## Verify` block only while it matches the pin harden wrote. When it refuses (the block is unpinned or changed since hardening), run nothing, post no verdict, and report the refusal to whoever started the review: the issue needs harden again. In a quality-only run there is no block, and the `Verify:` line reads `none`.
 2. **Trial merge.** When `git log --oneline "$(git merge-base HEAD origin/$BASE)..origin/$BASE"` lists commits, the base moved after the branch was cut. Merge `origin/$BASE` into the detached head (never pushed) and run Verify again. A conflict is a result: list the conflicting files, abort, and leave the resolution to the author.
-3. **CI.** `spp checks "$PR" --json`. `fail` is a Critical finding naming each failing run. `pending` is no finding: when nothing Critical or Important is open, wait for it once and read again, otherwise list it under `Checks:` and move on. `none` changes nothing.
+3. **CI.** `spp checks "$PR" --json`. `fail` is a Critical finding naming each failing run. `pending` is no finding: when nothing Critical or Important is open, wait for it once and read again, otherwise list it under `Checks:` and move on.
 4. **Ponytail.** When the friend `ponytail-review` is available and the diff changes code (not only prose, docs or config), read [`PONYTAIL.md`](PONYTAIL.md) now; it runs after step 6.
 
 Done when Verify has a result on `HEAD` (and on the trial merge when one ran) and `spp checks` has a reading.
@@ -53,7 +53,7 @@ Done when Verify has a result on `HEAD` (and on the trial merge when one ran) an
 
 Check each claim in the body against the branch, never the reverse:
 
-- `## Ticket`: each line pairs one acceptance criterion or Test scenario with the test or `file:line` meant to prove it. When that test never touches the behaviour, or the hunk does something else, the pairing is a spec finding. A body without this section earns an Important spec finding, since a claim nobody made cannot be tested.
+- `## Ticket`: each line pairs one acceptance criterion or Test scenario with the test or `file:line` meant to prove it. When that test never touches the behaviour, or the hunk does something else, the pairing is a spec finding. A body without this section earns an Important spec finding.
 - `## Laws`: each line is a claim about one Law. A line the diff disproves, or `n/a` written against a Law the diff in fact triggers, is a quality finding under that Law. A body without this section is Important too.
 - `Verify block corrected:` must be present. `no` with a Verify run that differs from the issue's block is an Important finding.
 - `Interfaces changed:` lines are the declared deviations step 5 judges.
@@ -70,7 +70,7 @@ Read [`VERDICTS.md`](VERDICTS.md) for this step. Once it is done, run the **Veri
 
 ## 7. Record and post
 
-Write the comment to a file made with `mktemp`, in this order and with nothing else in it: no preamble, no summary.
+Write the comment to a file made with `mktemp`, in this order and with nothing else in it.
 
 ```markdown
 review-next (experimental): this review decides no gate.
