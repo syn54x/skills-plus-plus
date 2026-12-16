@@ -16,6 +16,5 @@ You are partway through this build. You have no shell in this session, so here i
 - You resumed the worker of #52 (agent id `a3f9c27e51d04b68`). It opened fix pull request #75, whose body opens `Refs #52`.
 - #75's gate passed, with spec PASS and quality PASS.
 - `spp merge 75` exited 0. The head of #70 is now `5d6e7f8`.
-- `spp next 50 --json` printed one `main-gate` action for #70 again, the panel still running.
 
 Reply with every step this session takes from here, in order, one per line, each command in full, ending with what it tells the person.
