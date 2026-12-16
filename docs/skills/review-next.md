@@ -41,9 +41,8 @@ The last row is there because a squash merge writes the title and body to the ba
 
 ## At an Epic's pull request
 
-On an Epic's pull request, Quality reads further back than the diff. A slice or a fix review does none of this.
+On an Epic's pull request, Quality asks two more things of the diff. A slice or a fix review does neither.
 
-- **History.** The reviewer reads the history of every file the Epic diff touches: the commits on that file and the issues they link. It reports a change that undoes an earlier fix, breaks a constraint an earlier commit or issue explains, or edits only some of the sibling call sites an earlier change touched together. Each such finding cites the earlier commit by its sha.
 - **The `concurrency` focus.** It runs when the diff touches state two requests share, such as a count one request reads and another writes. Its finding names the sequence: this happens, then that, which breaks this. The comment's `Focuses:` line names `concurrency` only when it ran.
 - **The security focus.** It runs on the same trigger as before, and each of its findings names the attacker's input and its effect: the value they send, and what it lets them read, run or change.
 
@@ -52,5 +51,5 @@ On an Epic's pull request, Quality reads further back than the diff. A slice or 
 - Every comment it posts opens with the experimental line, and its headings read `(review-next)`.
 - A finding the code disproves appears as a `- REFUTED` line with its evidence, and fails no verdict.
 - A finding tagged `[ADR-<nnnn>]` is Critical and quotes that ADR's decision, and no finding for a missing test, built Out of Scope work or a broken title rule is Minor.
-- On an Epic's pull request, a finding that says the diff undoes an earlier fix cites that commit's sha, and a `concurrency` or security finding spells out the sequence or the attacker's input.
+- On an Epic's pull request, a `concurrency` finding spells out the sequence of steps that breaks, a security finding names the attacker's input and its effect, and `concurrency` appears on the `Focuses:` line only when the diff touches shared state.
 - Your gate still passes or fails on [review](review.md)'s verdict alone.

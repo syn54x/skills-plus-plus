@@ -1,20 +1,10 @@
-# Epic mode: the extra Quality items
+# Epic mode: the two Quality items
 
 Step 5 of [`EPIC.md`](EPIC.md) adds these to the Quality items of [`VERDICTS.md`](VERDICTS.md).
 
 ## The Necessity check under Tests
 
 Call the Skill tool with "tdd" and judge by its `## The Necessity check`. Report a test the diff adds or changes when removing it would lose no evidence (another test already fails on the same break), or when it replays at a lower layer a case an outer test already drives. The finding sits on the redundant test, names the **Keeper** by file and test name, gives the fix (delete the redundant test, keep the **Keeper**), says the break was not run, and is Minor. A test the diff did not touch is never reported, though it may be the **Keeper**.
-
-## History of the touched files
-
-For each file the Epic diff touches, read what came before it on the base: `git log --oneline -n 20 "origin/$BASE" -- <file>`, then `git show <sha>` for each commit whose subject or message says it fixed, guarded or constrained something, and the issue that commit links. Then ask three questions of the diff:
-
-- Does a hunk undo an earlier fix: put back what a fix commit took out, or drop a guard, check or ordering it added?
-- Does it break a constraint that an earlier commit message or a linked issue explains (a limit, an order, a reason something must stay as it is)?
-- When an earlier change edited a set of sibling call sites together, does this diff change only some of them?
-
-Each finding cites the earlier commit by its short sha and subject, names the hunk that goes against it, and takes its severity from the severity rule in `VERDICTS.md` like any other finding. A file with no history on the base (the diff creates it) has nothing to read here.
 
 ## Triggered focuses
 
