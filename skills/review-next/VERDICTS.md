@@ -1,14 +1,15 @@
 # Verdicts and findings
 
-Steps 5 and 6 of the `review-next` skill, how to read the Laws, and the rules for writing a finding. [`SKILL.md`](SKILL.md) sends you here at step 2 for the Laws and again when you reach step 5.
+Steps 5 and 6 of the `review-next` skill, how to read the Laws, and the rules for writing a finding. [`SKILL.md`](SKILL.md) sends you here at step 2 for the Laws and again when you reach step 5. Whichever sent you, *Laws first* comes before anything else here.
 
 ## Laws first
 
-Every kind of run reads the Laws before it reads the diff, so the change is judged against each whole rule rather than the part you happen to recall.
+Do this before your next read, whatever step you came in at and whatever the request says is already done: until every Law is read, open neither the diff nor any file the pull request changes. A reviewer who sees the diff first judges it against the part of each rule they happen to recall, not the whole rule.
 
-- Read in full every document on the Routing block's Laws line, from the head checkout. A folder on the line stands for each file in it. A repo with no Laws line falls back to the documents step 6's **Laws** item names.
-- Only then read the diff.
-- For each ADR whose scope the diff touches, quote its decision and check the diff keeps it. A finding that the diff contradicts an ADR carries that quote and the tag `[ADR-<nnnn>]`. An ADR the diff keeps adds no line to the comment.
+1. Read the head checkout's `CLAUDE.md` or `AGENTS.md`, whichever exists, and find the Laws line in its Routing block.
+2. Read in full every document on that line. A folder on the line stands for each file in it: list the folder and read every file. A repo with no Laws line falls back to the documents step 6's **Laws** item names.
+3. Only then read the diff.
+4. For each ADR whose scope the diff touches, quote its decision and check the diff keeps it. A finding that the diff contradicts an ADR carries that quote and the tag `[ADR-<nnnn>]`. An ADR the diff keeps adds no line to the comment.
 
 ## Step 5: Spec verdict
 
