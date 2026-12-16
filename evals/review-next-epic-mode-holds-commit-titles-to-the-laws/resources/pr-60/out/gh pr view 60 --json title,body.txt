@@ -1,0 +1,4 @@
+{
+  "body": "Closes #50\n\nShoppers can type a coupon code at checkout: `cart_total` now takes the code and looks the coupon up with `find_coupon`.\n\nBREAKING CHANGE: `cart_total(items, coupon)` is now `cart_total(items, code)`. Pass the coupon's code, for example `cart_total(items, \"TENOFF\")`.\n",
+  "title": "feat!: shoppers apply a coupon by its code (#50)"
+}
