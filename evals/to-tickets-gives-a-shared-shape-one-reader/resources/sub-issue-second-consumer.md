@@ -22,8 +22,7 @@ The `shop daily-sales` command, which prints the sales for each day. Once it mer
 
 ## Files owned
 
-Create: `shop/daily-sales.ts`
-Modify: `shop/cli.ts`
+Create: `shop/commands/daily-sales.ts`
 Test: `shop/daily-sales.test.ts`
 
 ## Interfaces

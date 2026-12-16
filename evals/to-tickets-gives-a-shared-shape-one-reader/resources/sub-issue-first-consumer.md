@@ -22,8 +22,7 @@ The `shop top-customers` command, which prints the customers who spent most, hig
 
 ## Files owned
 
-Create: `shop/top-customers.ts`
-Modify: `shop/cli.ts`
+Create: `shop/commands/top-customers.ts`
 Test: `shop/top-customers.test.ts`
 
 ## Interfaces

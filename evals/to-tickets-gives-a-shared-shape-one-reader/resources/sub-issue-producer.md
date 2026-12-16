@@ -22,8 +22,8 @@ The `shop export` command, which writes every order placed since the last export
 
 ## Files owned
 
-Create: `shop/export.ts`
-Modify: `shop/cli.ts`
+Create: `shop/commands/export.ts`
+Modify: `shop/cli.ts`, which loads every command file in `shop/commands/`
 Test: `shop/export.test.ts`
 
 ## Interfaces
