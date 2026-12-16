@@ -1,0 +1,18 @@
+diff --git a/shop/price.py b/shop/price.py
+index 3a1b2c4..7d8e9f0 100644
+--- a/shop/price.py
++++ b/shop/price.py
+@@ -1,9 +1,9 @@
+ class Price:
+     """One unit's price in a tenant's price list."""
+
+-    def __init__(self, cents: int):
+-        self.cents = cents
++    def __init__(self, amount: float):
++        self.amount = amount
+
+-    def total(self, quantity: int) -> int:
++    def total(self, quantity: int) -> float:
+         """Return the price of `quantity` units."""
+-        return self.cents * quantity
++        return self.amount * quantity
