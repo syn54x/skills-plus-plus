@@ -24,8 +24,24 @@ The verifier is a fresh read-only reviewer on the reviewer's model. It is given 
 
 The comment ends with a tally, for example `Verify pass: confirmed 1, refuted 2`.
 
+## Laws and severity floors
+
+The reviewer reads the Laws before it reads the diff. It reads in full every document on your repo's **Laws line**, and a folder on that line counts as every file in it. For each ADR the diff touches, it quotes the ADR's decision and checks the diff keeps it. When the diff contradicts one, the finding quotes that decision and carries the tag `[ADR-<nnnn>]`. An ADR the diff keeps adds nothing to the comment.
+
+Four kinds of finding have a severity floor, so they reach the Verify pass and can fail a verdict:
+
+| Finding | Rated at least |
+| --- | --- |
+| An acceptance criterion or Test scenario with no test | Important |
+| A contradicted ADR | Critical |
+| An Out of Scope item that got built | Important |
+| A broken Law about the pull request body, its title or a commit title | Important |
+
+The last row is there because a squash merge writes the title and body to the base branch, where nothing can correct them later. A finding the linked issue itself asked for is marked *ticket-mandated* for you to settle, and that mark never lowers its severity. A **Depth check** finding keeps the severity the Depth check gives it, so the floors never raise one.
+
 ## It's working if
 
 - Every comment it posts opens with the experimental line, and its headings read `(review-next)`.
 - A finding the code disproves appears as a `- REFUTED` line with its evidence, and fails no verdict.
+- A finding tagged `[ADR-<nnnn>]` is Critical and quotes that ADR's decision, and no finding for a missing test, built Out of Scope work or a broken title rule is Minor.
 - Your gate still passes or fails on [review](review.md)'s verdict alone.
