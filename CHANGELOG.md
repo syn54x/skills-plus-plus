@@ -1,5 +1,29 @@
 # @syn54x/spp
 
+## 2.12.0
+
+### Minor Changes
+
+- 0e518e1: `--by` now refuses a skill that is not one of spp's skills, and a Step that is not in that skill's Step list, on every command that takes it. The refusal is a usage error that prints the skill's Steps (or every skill). A skill alone is still accepted. The Wave comment's default maker is now `building`, where it was `build`.
+- a4640d6: At an Epic's pull request, `review-next` now checks every closed Sub-issue's acceptance criteria and Test scenarios for a test, and reports one that no test would catch as a Spec finding naming the Sub-issue. It also holds the pull request body, its title and its commit titles to your Laws, so a breaking change with no marker in a title becomes a Quality finding.
+- 63ee6cd: `review-next` now reads every Law in full before the diff, rates a contradicted ADR Critical, and rates an untested criterion, built Out of Scope work or a broken rule on the pull request's body, title or commit titles at least Important.
+- aa2abdc: `review-next` now spells out attacks on an Epic's pull request. A new `concurrency` focus runs when the diff touches state two requests share and names the sequence of steps that breaks it, and each security finding names the attacker's input and its effect. Reviews of a slice or a fix are unchanged.
+- b6d78c9: `Review race: all` now races a One-off's gate too. `spp dispatch` prints `raced: true` after the brief's path for an issue with no parent under that line, and `building` then runs `review` and `review-next` side by side at the One-off's gate, records the round on the One-off's own issue, and lets today's verdicts alone decide. Under `Review race: main` or no line, a One-off's gate runs as before.
+
+### Patch Changes
+
+- e9cf3af: `spp wave panel` and `spp wave outcomes` now count one Run for each pull request and round, so a Step that repeats has a Run per round to measure its Signals against.
+- 621a62b: A worker's Laws line for a rule about every line of one sort, such as every refusal naming its fix, now lists each line of the diff the rule governs as `file:line`.
+- cd3bc53: `spp feedback pending` and `spp feedback file` now count a Signal or Run logged under a Step the Step list does not hold for its skill alone, so `building panel-fix-2` and `building panel-fix-4` are one candidate. Such a Signal shows `(logged under Step "<step>")` after its evidence, and one already filed or skipped keeps its decision. Signals and Runs logged under `build` count as `building` ones. Neither log is rewritten.
+- bea8ccc: On an Epic, a merged worker's worktree now stays until Close, so a main-gate fix can resume the worker.
+- 957b83c: A Race record's minutes are rounded to one decimal place, so two rounds of 7.4 and 7.7 minutes give 15.1 rather than 15.100000000000001.
+- 6260baf: The Race records section of `close-epic`'s feedback reference now lists `spp race totals` as the fifth form of `spp race`, and ADR 0004 lists `review-next` among the model-invoked skills and says why it is safe to reach unprompted.
+- 617c243: `spp retro` counts a route label (`needs-info`, `ready-for-human` or `blocked`) as a Hand-back only when it lands after the Sub-issue's first `claimed` label, so labels set while planning no longer inflate `Hand-backs`.
+- b2334d4: The retro's `none` count is now described as the findings the reviewer tagged `[none]`, its judgement that no written Law covers them, not as untagged findings.
+- 9b8916e: The `review-next` reviewer's final reply after the Verify pass is now delivered through its report to the caller, and a caller asks the same reviewer once when none arrives.
+- 063db08: `building`, `implement-issue` and `close-epic` now give the exact `--by` value at each command that writes a Marker comment or a Signal. A round number goes in the evidence or the command's round flag, never in the maker.
+- 6f0c849: `to-tickets` now catches a data shape that two or more Sub-issues read, such as a JSON file one produces and two consume by field. It sends the producer back to harden for one reader of the shape and each consumer back to Consume that reader, so the parsers cannot disagree.
+
 ## 2.11.0
 
 ### Minor Changes
