@@ -1,0 +1,24 @@
+title:	Shoppers apply a coupon by its code
+state:	OPEN
+--
+## User stories
+
+1. As a shopper, I type a coupon code at checkout and see the discounted total.
+
+## Implementation Decisions
+
+- `cart_total` takes the coupon's code in place of the coupon, and looks it up with `find_coupon` in `shop/coupon.py`.
+- An unknown code leaves the total unchanged.
+- This breaks every caller that passes a coupon, so it ships as a breaking change, announced as `CONTRIBUTING.md` says.
+
+## Out of Scope
+
+- Stacking two coupons on one cart.
+
+--
+author:	maintainer
+--
+<!-- sdd-plan -->
+**Integration branch:** `feat/coupon-codes`
+**Narrowed:** none
+**Deviated:** none

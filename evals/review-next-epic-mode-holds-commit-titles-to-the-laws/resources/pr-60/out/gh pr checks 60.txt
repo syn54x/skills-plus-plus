@@ -1,0 +1,1 @@
+pytest	pass	41s	https://ci.example.test/shop/runs/812
